@@ -69,6 +69,7 @@ export const state = {
     token: sessaoInicial.token,
     user: sessaoInicial.user,
     abaAtiva: 'dashboard',
+    subAbaConta: 'conta',
     pendingVerifyEmail: '',
     mesAtual: MESES[new Date().getMonth()],
     filtroDespesa: 'mes',
@@ -132,6 +133,7 @@ export function sincronizarUsuarioEmStorage(perfil) {
 export function resetarEstadoSessao() {
     state.token = null;
     state.user = null;
+    state.subAbaConta = 'conta';
     state.despesasFamilia = [];
     state.filtroResponsavelFamilia = 'todos';
     state.souTitularFamilia = false;

@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=3.3';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=3.3';
+} from './state.js?v=3.4';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=3.4';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -34,14 +34,14 @@ import {
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js?v=3.3';
+} from './ui.js?v=3.4';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js?v=3.3';
+} from './reactbits.js?v=3.4';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -67,19 +67,58 @@ function atualizarDadosUsuarioNaTela() {
     if (emailRecInput) emailRecInput.value = state.user.emailRecuperacao || '';
 
     const badge2Fa = document.getElementById('badgeStatus2Fa');
+    const overviewBadge2Fa = document.getElementById('overviewBadge2Fa');
     const btnDesativar2Fa = document.getElementById('btnDesativar2Fa');
+    const ativo2Fa = Boolean(state.user.doisFatoresAtivo);
+    const tipo2Fa = state.user.tipoDoisFatores === 'APP' ? 'App Autenticador' : 'E-mail';
     if (badge2Fa) {
-        const ativo = Boolean(state.user.doisFatoresAtivo);
-        const tipo = state.user.tipoDoisFatores === 'APP' ? 'App Autenticador (TOTP)' : 'E-mail';
-        badge2Fa.textContent = ativo ? `Ativo (${tipo})` : 'Desativado';
-        badge2Fa.className = `badge ${ativo ? 'badge-paga' : 'badge-pendente'}`;
+        badge2Fa.textContent = ativo2Fa ? `Ativo (${tipo2Fa})` : 'Desativado';
+        badge2Fa.className = `badge ${ativo2Fa ? 'badge-paga' : 'badge-pendente'}`;
+    }
+    if (overviewBadge2Fa) {
+        overviewBadge2Fa.textContent = ativo2Fa ? `2FA Ativo (${tipo2Fa})` : '2FA Desativado';
+        overviewBadge2Fa.className = `badge ${ativo2Fa ? 'badge-paga' : 'badge-pendente'}`;
     }
     if (btnDesativar2Fa) {
-        btnDesativar2Fa.classList.toggle('hidden', !state.user.doisFatoresAtivo);
+        btnDesativar2Fa.classList.toggle('hidden', !ativo2Fa);
     }
 }
 
-function navegarPara(aba) {
+function selecionarSubAbaConta(subAba = 'conta', focarBotao = false) {
+    const abasValidas = ['conta', 'dados', 'seguranca', 'familia'];
+    const alvo = abasValidas.includes(subAba) ? subAba : 'conta';
+    state.subAbaConta = alvo;
+
+    const botoes = document.querySelectorAll('#accountTabsList [role="tab"]');
+    botoes.forEach(btn => {
+        const ativa = btn.dataset.accountTab === alvo;
+        btn.classList.toggle('active', ativa);
+        btn.setAttribute('aria-selected', String(ativa));
+        btn.setAttribute('tabindex', ativa ? '0' : '-1');
+        if (ativa && focarBotao) btn.focus();
+    });
+
+    const mapaPaineis = {
+        conta: 'accPanelConta',
+        dados: 'accPanelDados',
+        seguranca: 'accPanelSeguranca',
+        familia: 'accPanelFamilia'
+    };
+
+    Object.entries(mapaPaineis).forEach(([chave, idPainel]) => {
+        const painelEl = document.getElementById(idPainel);
+        if (!painelEl) return;
+        if (chave === alvo) {
+            painelEl.classList.remove('hidden', 'view-active-settle');
+            void painelEl.offsetWidth;
+            painelEl.classList.add('view-active-settle');
+        } else {
+            painelEl.classList.add('hidden');
+        }
+    });
+}
+
+function navegarPara(aba, subAbaConta = null) {
     state.abaAtiva = aba;
     fecharSidebarMobile();
 
@@ -114,6 +153,7 @@ function navegarPara(aba) {
 
     if (aba === 'account') {
         ativarView(accountView);
+        selecionarSubAbaConta(subAbaConta || state.subAbaConta || 'conta');
         navAccountBtn.classList.add('active');
         navAccountBtn.setAttribute('aria-current', 'page');
         mobileNavAccountBtn?.classList.add('active');
@@ -474,7 +514,27 @@ async function carregarModuloFamilia() {
 
         const boxConvites = document.getElementById('boxConvitesRecebidos');
         const listaConvites = document.getElementById('listaConvitesRecebidos');
+        const badgeTabConvites = document.getElementById('badgeTabFamiliaConvites');
+        const overviewStatusFamilia = document.getElementById('overviewStatusFamilia');
         const pendentes = painel.convitesRecebidosPendentes || [];
+
+        if (badgeTabConvites) {
+            badgeTabConvites.textContent = String(pendentes.length);
+            badgeTabConvites.classList.toggle('hidden', pendentes.length === 0);
+        }
+        if (overviewStatusFamilia) {
+            if (pendentes.length > 0 && !painel.possuiFamiliaAtiva) {
+                overviewStatusFamilia.textContent = `${pendentes.length} convite(s)`;
+                overviewStatusFamilia.className = 'badge badge-pendente';
+            } else if (painel.possuiFamiliaAtiva) {
+                overviewStatusFamilia.textContent = painel.souTitular ? 'Gestor' : 'Membro';
+                overviewStatusFamilia.className = 'badge badge-paga';
+            } else {
+                overviewStatusFamilia.textContent = 'Individual';
+                overviewStatusFamilia.className = 'badge badge-cat';
+            }
+        }
+
         if (pendentes.length > 0) {
             boxConvites.classList.remove('hidden');
             listaConvites.innerHTML = pendentes.map(c => `
@@ -964,13 +1024,40 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
     document.getElementById('btnVoltarPainel')?.addEventListener('click', () => navegarPara('dashboard'));
-    document.getElementById('btnIrConfigurarFamilia')?.addEventListener('click', () => navegarPara('account'));
-    document.getElementById('btnGerenciarFamilia')?.addEventListener('click', () => navegarPara('account'));
+    document.getElementById('btnIrConfigurarFamilia')?.addEventListener('click', () => navegarPara('account', 'familia'));
+    document.getElementById('btnGerenciarFamilia')?.addEventListener('click', () => navegarPara('account', 'familia'));
 
-    document.getElementById('btnLogout')?.addEventListener('click', () => {
+    // Sub-abas de Minha Conta (cliques, atalhos da visão geral e teclado WAI-ARIA)
+    const accountTabsList = document.getElementById('accountTabsList');
+    accountTabsList?.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-account-tab]');
+        if (!btn) return;
+        selecionarSubAbaConta(btn.dataset.accountTab);
+    });
+    accountTabsList?.addEventListener('keydown', (e) => {
+        const tabs = Array.from(accountTabsList.querySelectorAll('[role="tab"]'));
+        const idx = tabs.indexOf(document.activeElement);
+        if (idx === -1) return;
+        let nextIdx = null;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % tabs.length;
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + tabs.length) % tabs.length;
+        else if (e.key === 'Home') nextIdx = 0;
+        else if (e.key === 'End') nextIdx = tabs.length - 1;
+        if (nextIdx !== null) {
+            e.preventDefault();
+            selecionarSubAbaConta(tabs[nextIdx].dataset.accountTab, true);
+        }
+    });
+    document.querySelectorAll('[data-goto-account-tab]').forEach(btn => {
+        btn.addEventListener('click', () => selecionarSubAbaConta(btn.dataset.gotoAccountTab));
+    });
+
+    const executarLogout = () => {
         limparSessao();
         showToast('Sessão encerrada.');
-    });
+    };
+    document.getElementById('btnLogout')?.addEventListener('click', executarLogout);
+    document.getElementById('btnLogoutConta')?.addEventListener('click', executarLogout);
 
     // Seletor global de mês
     const selectMesGlobal = document.getElementById('selectMesGlobal');
@@ -1688,7 +1775,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 sincronizarUsuarioEmStorage(perfil);
                 mostrarTelaApp();
                 await atualizarTudo();
-                if (tokenConviteUrl) navegarPara('account');
+                if (tokenConviteUrl) navegarPara('account', 'familia');
                 return;
             }
         } catch (_) {

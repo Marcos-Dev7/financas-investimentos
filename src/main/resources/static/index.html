@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=3.3">
-    <link rel="stylesheet" href="/css/layout.css?v=3.3">
-    <link rel="stylesheet" href="/css/components.css?v=3.3">
-    <link rel="stylesheet" href="/css/reactbits.css?v=3.3">
+    <link rel="stylesheet" href="/css/tokens.css?v=3.4">
+    <link rel="stylesheet" href="/css/layout.css?v=3.4">
+    <link rel="stylesheet" href="/css/components.css?v=3.4">
+    <link rel="stylesheet" href="/css/reactbits.css?v=3.4">
 </head>
 <body>
     <a class="skip-link" href="#dashboardView">Pular para o conteúdo</a>
@@ -710,244 +710,330 @@
                 </div>
             </section>
 
-            <!-- TELA 4: MINHA CONTA & CONFIGURAÇÕES -->
+            <!-- TELA 4: MINHA CONTA & CONFIGURAÇÕES (ARQUITETURA EM ABAS) -->
             <section id="accountView" class="container main-content hidden" aria-label="Minha Conta e Configurações">
                 <div class="account-page-header">
                     <div>
                         <h2>Minha Conta e Configurações</h2>
-                        <p class="panel-subtitle">Gerencie dados cadastrais, verificação em 2 fatores, foto de perfil e vínculos familiares</p>
+                        <p class="panel-subtitle">Navegue entre perfil, dados cadastrais, segurança e configurações familiares</p>
                     </div>
                     <button type="button" class="btn btn-outline btn-sm" id="btnVoltarPainel">&#8592; Voltar ao Painel</button>
                 </div>
 
-                <div class="panel account-hero-card rb-spotlight">
-                    <div class="account-hero-left">
-                        <div class="avatar-upload-wrapper">
-                            <div class="user-avatar user-avatar-xl" id="perfilAvatarContainer">
-                                <span id="perfilAvatarLg">FF</span>
-                                <img id="perfilAvatarImgLg" src="" alt="Foto de perfil do usuário" class="avatar-img hidden">
-                            </div>
-                            <input type="file" id="inputFotoPerfil" accept="image/png, image/jpeg, image/webp" class="hidden">
-                            <div class="avatar-actions">
-                                <button type="button" class="btn btn-outline btn-sm" id="btnEscolherFoto">Alterar Foto</button>
-                                <button type="button" class="btn btn-danger-ghost btn-sm hidden" id="btnRemoverFoto">Remover</button>
-                            </div>
-                        </div>
-                        <div class="account-hero-meta">
-                            <h3 id="perfilNomeHeader">Nome do Usuário</h3>
-                            <p class="panel-subtitle" id="perfilEmailHeader">email@dominio.com</p>
-                        </div>
+                <div class="account-settings-shell">
+                    <!-- Menu de Sub-Abas de Minha Conta (WAI-ARIA Tablist) -->
+                    <div class="account-tabs-nav" id="accountTabsList" role="tablist" aria-label="Seções de Minha Conta">
+                        <button type="button" class="account-tab-btn active" id="accTabConta" role="tab" aria-selected="true" aria-controls="accPanelConta" tabindex="0" data-account-tab="conta">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                            <span>Minha Conta</span>
+                        </button>
+                        <button type="button" class="account-tab-btn" id="accTabDados" role="tab" aria-selected="false" aria-controls="accPanelDados" tabindex="-1" data-account-tab="dados">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                            <span>Dados Cadastrais</span>
+                        </button>
+                        <button type="button" class="account-tab-btn" id="accTabSeguranca" role="tab" aria-selected="false" aria-controls="accPanelSeguranca" tabindex="-1" data-account-tab="seguranca">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                            <span>Segurança</span>
+                        </button>
+                        <button type="button" class="account-tab-btn" id="accTabFamilia" role="tab" aria-selected="false" aria-controls="accPanelFamilia" tabindex="-1" data-account-tab="familia">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                            <span>Família</span>
+                            <span class="account-tab-badge hidden" id="badgeTabFamiliaConvites" aria-label="Convites pendentes">0</span>
+                        </button>
                     </div>
 
-                    <div class="account-stats-mini">
-                        <div class="stat-mini-box">
-                            <span class="stat-mini-label">Despesas registradas</span>
-                            <strong id="statTotalDespesas">0</strong>
-                        </div>
-                        <div class="stat-mini-box">
-                            <span class="stat-mini-label">Fontes de renda</span>
-                            <strong id="statTotalSaldos">0</strong>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="account-grid">
-                    <div class="panel">
-                        <div class="panel-header">
-                            <div>
-                                <h3>Dados cadastrais e recuperação</h3>
-                                <p class="panel-subtitle">Atualize nome, e-mail e canais de recuperação da conta</p>
-                            </div>
-                        </div>
-
-                        <form id="formAtualizarPerfil">
-                            <div class="form-group">
-                                <label for="perfilInputNome">Nome completo *</label>
-                                <input type="text" id="perfilInputNome" required minlength="3" maxlength="100" placeholder="Seu nome completo">
-                            </div>
-
-                            <div class="form-group">
-                                <label for="perfilInputEmail">Endereço de e-mail *</label>
-                                <input type="email" id="perfilInputEmail" required placeholder="seu@email.com">
-                            </div>
-
-                            <div class="form-row">
-                                <div class="form-group">
-                                    <label for="perfilInputTelefone">Telefone de recuperação</label>
-                                    <input type="tel" id="perfilInputTelefone" maxlength="20" placeholder="(11) 99999-9999">
+                    <!-- Área de Conteúdo da Sub-Aba Selecionada -->
+                    <div class="account-tabs-stage">
+                        <!-- SUB-ABA 1: MINHA CONTA (VISÃO GERAL, FOTO, SESSÃO & PRIVACIDADE) -->
+                        <div class="account-tabpanel" id="accPanelConta" role="tabpanel" aria-labelledby="accTabConta">
+                            <div class="panel account-hero-card rb-spotlight">
+                                <div class="account-hero-left">
+                                    <div class="avatar-upload-wrapper">
+                                        <div class="user-avatar user-avatar-xl" id="perfilAvatarContainer">
+                                            <span id="perfilAvatarLg">FF</span>
+                                            <img id="perfilAvatarImgLg" src="" alt="Foto de perfil do usuário" class="avatar-img hidden">
+                                        </div>
+                                        <input type="file" id="inputFotoPerfil" accept="image/png, image/jpeg, image/webp" class="hidden">
+                                        <div class="avatar-actions">
+                                            <button type="button" class="btn btn-outline btn-sm" id="btnEscolherFoto">Alterar Foto</button>
+                                            <button type="button" class="btn btn-danger-ghost btn-sm hidden" id="btnRemoverFoto">Remover</button>
+                                        </div>
+                                    </div>
+                                    <div class="account-hero-meta">
+                                        <h3 id="perfilNomeHeader">Nome do Usuário</h3>
+                                        <p class="panel-subtitle" id="perfilEmailHeader">email@dominio.com</p>
+                                    </div>
                                 </div>
 
-                                <div class="form-group">
-                                    <label for="perfilInputEmailRecuperacao">E-mail de recuperação</label>
-                                    <input type="email" id="perfilInputEmailRecuperacao" placeholder="secundario@email.com">
+                                <div class="account-stats-mini">
+                                    <div class="stat-mini-box">
+                                        <span class="stat-mini-label">Despesas registradas</span>
+                                        <strong id="statTotalDespesas">0</strong>
+                                    </div>
+                                    <div class="stat-mini-box">
+                                        <span class="stat-mini-label">Fontes de renda</span>
+                                        <strong id="statTotalSaldos">0</strong>
+                                    </div>
                                 </div>
                             </div>
 
-                            <div class="modal-footer modal-footer-between">
-                                <button type="button" class="btn btn-outline btn-sm" id="btnAbrirCookiesConta">Preferências de Cookies</button>
-                                <button type="submit" class="btn btn-primary" id="btnSalvarPerfil">Salvar Dados</button>
-                            </div>
-                        </form>
-                    </div>
+                            <div class="account-overview-grid">
+                                <div class="panel account-overview-card">
+                                    <div>
+                                        <div class="account-overview-top">
+                                            <h4>Dados cadastrais</h4>
+                                            <span class="badge badge-cat">Perfil</span>
+                                        </div>
+                                        <p class="panel-subtitle">Atualize seu nome, endereço de e-mail principal e canais de recuperação de conta.</p>
+                                    </div>
+                                    <button type="button" class="btn btn-outline btn-sm" data-goto-account-tab="dados">Editar dados cadastrais</button>
+                                </div>
 
-                    <div class="panel">
-                        <div class="panel-header">
-                            <div>
-                                <h3>Alteração de senha</h3>
-                                <p class="panel-subtitle">Mantenha sua senha forte e atualizada</p>
-                            </div>
-                        </div>
+                                <div class="panel account-overview-card">
+                                    <div>
+                                        <div class="account-overview-top">
+                                            <h4>Proteção e 2FA</h4>
+                                            <span class="badge badge-pendente" id="overviewBadge2Fa">2FA Desativado</span>
+                                        </div>
+                                        <p class="panel-subtitle">Gerencie sua senha de acesso e a verificação em duas etapas por e-mail ou autenticador.</p>
+                                    </div>
+                                    <button type="button" class="btn btn-outline btn-sm" data-goto-account-tab="seguranca">Gerenciar segurança</button>
+                                </div>
 
-                        <form id="formAlterarSenha">
-                            <div class="form-group">
-                                <label for="senhaAtualInput">Senha atual *</label>
-                                <input type="password" id="senhaAtualInput" required placeholder="Digite sua senha atual" autocomplete="current-password">
-                            </div>
-
-                            <div class="form-group">
-                                <label for="novaSenhaInput">Nova senha *</label>
-                                <input type="password" id="novaSenhaInput" required minlength="8" maxlength="100" placeholder="Crie uma nova senha forte" autocomplete="new-password" aria-describedby="perfilPwdRules">
-                                <div class="pwd-rules" id="perfilPwdRules" aria-live="polite">
-                                    <span class="pwd-rule" data-rule="len">Mín. 8 caracteres</span>
-                                    <span class="pwd-rule" data-rule="upper">1 letra maiúscula</span>
-                                    <span class="pwd-rule" data-rule="lower">1 letra minúscula</span>
-                                    <span class="pwd-rule" data-rule="num">1 número</span>
-                                    <span class="pwd-rule" data-rule="spec">1 símbolo (@#$!%)</span>
+                                <div class="panel account-overview-card">
+                                    <div>
+                                        <div class="account-overview-top">
+                                            <h4>Grupo familiar</h4>
+                                            <span class="badge badge-cat" id="overviewStatusFamilia">Individual</span>
+                                        </div>
+                                        <p class="panel-subtitle">Envie convites, aceite códigos recebidos e defina o compartilhamento de renda e despesas.</p>
+                                    </div>
+                                    <button type="button" class="btn btn-outline btn-sm" data-goto-account-tab="familia">Configurar família</button>
                                 </div>
                             </div>
 
-                            <div class="form-group">
-                                <label for="confirmacaoNovaSenhaInput">Confirmar nova senha *</label>
-                                <input type="password" id="confirmacaoNovaSenhaInput" required minlength="8" maxlength="100" placeholder="Repita a nova senha" autocomplete="new-password" aria-describedby="perfilMatchHint">
-                                <small id="perfilMatchHint" class="match-hint" aria-live="polite"></small>
+                            <div class="panel session-privacy-panel">
+                                <div class="panel-header">
+                                    <div>
+                                        <h3>Sessão e Privacidade (LGPD)</h3>
+                                        <p class="panel-subtitle">Ajuste suas preferências de cookies neste navegador ou encerre sua sessão atual</p>
+                                    </div>
+                                    <div class="action-group">
+                                        <button type="button" class="btn btn-outline btn-sm" id="btnAbrirCookiesConta">Preferências de Cookies</button>
+                                        <button type="button" class="btn btn-danger-ghost btn-sm" id="btnLogoutConta">Sair da Conta</button>
+                                    </div>
+                                </div>
                             </div>
 
-                            <div class="modal-footer">
-                                <button type="submit" class="btn btn-primary" id="btnAtualizarSenha">Atualizar Senha</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-
-                <!-- Verificação em 2 Fatores (2FA) -->
-                <div class="panel family-settings-panel" id="secaoSeguranca2Fa">
-                    <div class="panel-header">
-                        <div>
-                            <h3>Verificação em 2 fatores (2FA)</h3>
-                            <p class="panel-subtitle">Exija um código de 6 dígitos por e-mail ou aplicativo autenticador em cada login</p>
-                        </div>
-                        <span class="badge badge-pendente" id="badgeStatus2Fa">Desativado</span>
-                    </div>
-
-                    <div class="form-group" style="max-width: 380px; margin-bottom: var(--space-3);">
-                        <label for="twoFaSenhaAtualInput">Confirme sua senha atual para alterar o 2FA *</label>
-                        <input type="password" id="twoFaSenhaAtualInput" placeholder="Digite sua senha atual" autocomplete="current-password">
-                    </div>
-
-                    <div class="twofa-actions">
-                        <button type="button" class="btn btn-primary btn-sm" id="btnAtivar2FaEmail">Ativar 2FA via E-mail</button>
-                        <button type="button" class="btn btn-outline btn-sm" id="btnIniciarTotp">Configurar App Autenticador</button>
-                        <button type="button" class="btn btn-danger-ghost btn-sm hidden" id="btnDesativar2Fa">Desativar 2FA</button>
-                    </div>
-
-                    <div id="boxSetupTotp" class="totp-setup-box hidden" aria-live="polite">
-                        <h4>Configurar Aplicativo Autenticador</h4>
-                        <p class="panel-subtitle">1. Copie a chave secreta abaixo ou abra no Google Authenticator, Authy ou Apple Senhas:</p>
-                        <div class="totp-secret-row">
-                            <code id="totpSecretCode" class="totp-secret-code">---</code>
-                            <button type="button" class="btn btn-outline btn-sm" id="btnCopiarSegredoTotp">Copiar Chave</button>
-                            <a id="linkOtpAuth" href="#" class="btn btn-outline btn-sm">Abrir no App</a>
-                        </div>
-                        <p class="panel-subtitle" style="margin-top: var(--space-3);">2. Informe sua senha atual acima e o código de 6 dígitos gerado no aplicativo:</p>
-                        <div class="inline-action-form" style="max-width: 420px; margin-top: var(--space-2);">
-                            <label for="inputCodigoConfirmarTotp" class="sr-only">Código de 6 dígitos do app autenticador</label>
-                            <input type="text" id="inputCodigoConfirmarTotp" minlength="6" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="Código 6 dígitos">
-                            <button type="button" class="btn btn-primary btn-sm" id="btnConfirmarTotp">Confirmar e Ativar</button>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Configurações da Família & Membros -->
-                <div class="panel family-settings-panel" id="secaoConfigFamilia">
-                    <div class="panel-header">
-                        <div>
-                            <h3>Configurações da Família e Membros</h3>
-                            <p class="panel-subtitle">Gerencie convites, membros vinculados e compartilhamento de renda e despesas</p>
-                        </div>
-                    </div>
-
-                    <div id="boxConvitesRecebidos" class="invite-alert-panel hidden" role="region" aria-label="Convites familiares pendentes">
-                        <div class="panel-header-compact">
-                            <h3>Convite familiar recebido</h3>
-                            <p class="panel-subtitle">Você foi convidado para integrar uma família no FinancialFamily</p>
-                        </div>
-                        <div id="listaConvitesRecebidos" class="income-list"></div>
-                    </div>
-
-                    <div class="family-switches-grid">
-                        <div class="family-switch-bar">
-                            <div class="family-switch-info">
-                                <strong id="lblSwitchRenda">Compartilhar minha renda na soma familiar</strong>
-                                <span>Suas receitas entram no cálculo da Sobra Livre da Família.</span>
-                            </div>
-                            <label class="switch-toggle">
-                                <input type="checkbox" id="chkCompartilharMinhaRenda" aria-labelledby="lblSwitchRenda">
-                                <span class="switch-slider"></span>
-                            </label>
-                        </div>
-
-                        <div class="family-switch-bar">
-                            <div class="family-switch-info">
-                                <strong id="lblSwitchDespesas">Compartilhar minhas despesas na visão familiar</strong>
-                                <span>Quando desligado, suas despesas saem do consolidado familiar.</span>
-                            </div>
-                            <label class="switch-toggle">
-                                <input type="checkbox" id="chkCompartilharMinhasDespesas" aria-labelledby="lblSwitchDespesas">
-                                <span class="switch-slider"></span>
-                            </label>
-                        </div>
-                    </div>
-
-                    <div class="family-settings-grid">
-                        <div>
-                            <h4 class="sub-box-title">Membros e convites ativos</h4>
-                            <div id="listaMembrosFamilia" class="income-list">
-                                <div class="empty-state-sm">Nenhum membro vinculado ainda.</div>
+                            <div class="panel danger-panel">
+                                <div class="danger-panel-inner">
+                                    <div>
+                                        <h4>Encerrar e excluir conta</h4>
+                                        <p>Esta ação apaga permanentemente seu usuário e todos os saldos e despesas vinculados.</p>
+                                    </div>
+                                    <button type="button" class="btn btn-danger-ghost" id="btnExcluirMinhaConta">Excluir Minha Conta</button>
+                                </div>
                             </div>
                         </div>
 
-                        <div>
-                            <div id="blocoConvidarMembro" class="compact-invite-box">
-                                <h4 class="sub-box-title">Convidar familiar</h4>
-                                <p class="panel-subtitle" style="margin-bottom: 0.65rem;">Envie um convite com validade de 48h:</p>
-                                <form id="formEnviarConviteFamilia" class="inline-action-form">
-                                    <label for="inputEmailConvidado" class="sr-only">E-mail do familiar para convite</label>
-                                    <input type="email" id="inputEmailConvidado" required placeholder="E-mail do familiar">
-                                    <button type="submit" class="btn btn-primary" id="btnEnviarConviteFamilia">Convidar</button>
-                                </form>
-                            </div>
+                        <!-- SUB-ABA 2: DADOS CADASTRAIS E RECUPERAÇÃO -->
+                        <div class="account-tabpanel hidden" id="accPanelDados" role="tabpanel" aria-labelledby="accTabDados">
+                            <div class="panel">
+                                <div class="panel-header">
+                                    <div>
+                                        <h3>Dados cadastrais e recuperação</h3>
+                                        <p class="panel-subtitle">Atualize nome, e-mail principal e canais opcionais para recuperação de acesso</p>
+                                    </div>
+                                </div>
 
-                            <div id="blocoAceitarCodigoConvite" class="compact-invite-box">
-                                <h4 class="sub-box-title">Possui um código de convite?</h4>
-                                <p class="panel-subtitle" style="margin-bottom: 0.65rem;">Cole o código enviado pelo gestor da família:</p>
-                                <form id="formAceitarConviteToken" class="inline-action-form">
-                                    <label for="inputTokenConvite" class="sr-only">Código de convite familiar</label>
-                                    <input type="text" id="inputTokenConvite" required placeholder="Código do convite">
-                                    <button type="submit" class="btn btn-success" id="btnAceitarConviteToken">Entrar</button>
+                                <form id="formAtualizarPerfil">
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="perfilInputNome">Nome completo *</label>
+                                            <input type="text" id="perfilInputNome" required minlength="3" maxlength="100" placeholder="Seu nome completo">
+                                        </div>
+
+                                        <div class="form-group">
+                                            <label for="perfilInputEmail">Endereço de e-mail principal *</label>
+                                            <input type="email" id="perfilInputEmail" required placeholder="seu@email.com">
+                                        </div>
+                                    </div>
+
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="perfilInputTelefone">Telefone de recuperação (SMS)</label>
+                                            <input type="tel" id="perfilInputTelefone" maxlength="20" placeholder="(11) 99999-9999">
+                                        </div>
+
+                                        <div class="form-group">
+                                            <label for="perfilInputEmailRecuperacao">E-mail secundário de recuperação</label>
+                                            <input type="email" id="perfilInputEmailRecuperacao" placeholder="secundario@email.com">
+                                        </div>
+                                    </div>
+
+                                    <p class="panel-subtitle" style="margin-bottom: var(--space-4);">Se alterar o e-mail principal, enviaremos um código de 6 dígitos para confirmar o novo endereço.</p>
+
+                                    <div class="modal-footer">
+                                        <button type="submit" class="btn btn-primary" id="btnSalvarPerfil">Salvar Dados Cadastrais</button>
+                                    </div>
                                 </form>
                             </div>
                         </div>
-                    </div>
-                </div>
 
-                <!-- Zona de Exclusão -->
-                <div class="panel danger-panel">
-                    <div class="danger-panel-inner">
-                        <div>
-                            <h4>Encerrar e excluir conta</h4>
-                            <p>Esta ação apaga permanentemente seu usuário e todos os saldos e despesas vinculados.</p>
+                        <!-- SUB-ABA 3: SEGURANÇA (2FA & ALTERAÇÃO DE SENHA) -->
+                        <div class="account-tabpanel hidden" id="accPanelSeguranca" role="tabpanel" aria-labelledby="accTabSeguranca">
+                            <div class="panel family-settings-panel" id="secaoSeguranca2Fa">
+                                <div class="panel-header">
+                                    <div>
+                                        <h3>Verificação em 2 fatores (2FA)</h3>
+                                        <p class="panel-subtitle">Exija um código de 6 dígitos por e-mail ou aplicativo autenticador em cada login</p>
+                                    </div>
+                                    <span class="badge badge-pendente" id="badgeStatus2Fa">Desativado</span>
+                                </div>
+
+                                <div class="form-group" style="max-width: 380px; margin-bottom: var(--space-3);">
+                                    <label for="twoFaSenhaAtualInput">Confirme sua senha atual para alterar o 2FA *</label>
+                                    <input type="password" id="twoFaSenhaAtualInput" placeholder="Digite sua senha atual" autocomplete="current-password">
+                                </div>
+
+                                <div class="twofa-actions">
+                                    <button type="button" class="btn btn-primary btn-sm" id="btnAtivar2FaEmail">Ativar 2FA via E-mail</button>
+                                    <button type="button" class="btn btn-outline btn-sm" id="btnIniciarTotp">Configurar App Autenticador</button>
+                                    <button type="button" class="btn btn-danger-ghost btn-sm hidden" id="btnDesativar2Fa">Desativar 2FA</button>
+                                </div>
+
+                                <div id="boxSetupTotp" class="totp-setup-box hidden" aria-live="polite">
+                                    <h4>Configurar Aplicativo Autenticador</h4>
+                                    <p class="panel-subtitle">1. Copie a chave secreta abaixo ou abra no Google Authenticator, Authy ou Apple Senhas:</p>
+                                    <div class="totp-secret-row">
+                                        <code id="totpSecretCode" class="totp-secret-code">---</code>
+                                        <button type="button" class="btn btn-outline btn-sm" id="btnCopiarSegredoTotp">Copiar Chave</button>
+                                        <a id="linkOtpAuth" href="#" class="btn btn-outline btn-sm">Abrir no App</a>
+                                    </div>
+                                    <p class="panel-subtitle" style="margin-top: var(--space-3);">2. Informe sua senha atual acima e o código de 6 dígitos gerado no aplicativo:</p>
+                                    <div class="inline-action-form" style="max-width: 420px; margin-top: var(--space-2);">
+                                        <label for="inputCodigoConfirmarTotp" class="sr-only">Código de 6 dígitos do app autenticador</label>
+                                        <input type="text" id="inputCodigoConfirmarTotp" minlength="6" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="Código 6 dígitos">
+                                        <button type="button" class="btn btn-primary btn-sm" id="btnConfirmarTotp">Confirmar e Ativar</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="panel">
+                                <div class="panel-header">
+                                    <div>
+                                        <h3>Alteração de senha</h3>
+                                        <p class="panel-subtitle">Defina uma nova senha forte mantendo sua conta protegida</p>
+                                    </div>
+                                </div>
+
+                                <form id="formAlterarSenha">
+                                    <div class="form-group">
+                                        <label for="senhaAtualInput">Senha atual *</label>
+                                        <input type="password" id="senhaAtualInput" required placeholder="Digite sua senha atual" autocomplete="current-password">
+                                    </div>
+
+                                    <div class="form-row">
+                                        <div class="form-group">
+                                            <label for="novaSenhaInput">Nova senha *</label>
+                                            <input type="password" id="novaSenhaInput" required minlength="8" maxlength="100" placeholder="Crie uma nova senha forte" autocomplete="new-password" aria-describedby="perfilPwdRules">
+                                            <div class="pwd-rules" id="perfilPwdRules" aria-live="polite">
+                                                <span class="pwd-rule" data-rule="len">Mín. 8 caracteres</span>
+                                                <span class="pwd-rule" data-rule="upper">1 letra maiúscula</span>
+                                                <span class="pwd-rule" data-rule="lower">1 letra minúscula</span>
+                                                <span class="pwd-rule" data-rule="num">1 número</span>
+                                                <span class="pwd-rule" data-rule="spec">1 símbolo (@#$!%)</span>
+                                            </div>
+                                        </div>
+
+                                        <div class="form-group">
+                                            <label for="confirmacaoNovaSenhaInput">Confirmar nova senha *</label>
+                                            <input type="password" id="confirmacaoNovaSenhaInput" required minlength="8" maxlength="100" placeholder="Repita a nova senha" autocomplete="new-password" aria-describedby="perfilMatchHint">
+                                            <small id="perfilMatchHint" class="match-hint" aria-live="polite"></small>
+                                        </div>
+                                    </div>
+
+                                    <div class="modal-footer">
+                                        <button type="submit" class="btn btn-primary" id="btnAtualizarSenha">Atualizar Senha</button>
+                                    </div>
+                                </form>
+                            </div>
                         </div>
-                        <button type="button" class="btn btn-danger-ghost" id="btnExcluirMinhaConta">Excluir Minha Conta</button>
+
+                        <!-- SUB-ABA 4: CONFIGURAÇÕES DA FAMÍLIA & MEMBROS -->
+                        <div class="account-tabpanel hidden" id="accPanelFamilia" role="tabpanel" aria-labelledby="accTabFamilia">
+                            <div class="panel" id="secaoConfigFamilia">
+                                <div class="panel-header">
+                                    <div>
+                                        <h3>Configurações da Família e Membros</h3>
+                                        <p class="panel-subtitle">Gerencie convites, membros vinculados e compartilhamento de renda e despesas</p>
+                                    </div>
+                                </div>
+
+                                <div id="boxConvitesRecebidos" class="invite-alert-panel hidden" role="region" aria-label="Convites familiares pendentes">
+                                    <div class="panel-header-compact">
+                                        <h3>Convite familiar recebido</h3>
+                                        <p class="panel-subtitle">Você foi convidado para integrar uma família no FinancialFamily</p>
+                                    </div>
+                                    <div id="listaConvitesRecebidos" class="income-list"></div>
+                                </div>
+
+                                <div class="family-switches-grid">
+                                    <div class="family-switch-bar">
+                                        <div class="family-switch-info">
+                                            <strong id="lblSwitchRenda">Compartilhar minha renda na soma familiar</strong>
+                                            <span>Suas receitas entram no cálculo da Sobra Livre da Família.</span>
+                                        </div>
+                                        <label class="switch-toggle">
+                                            <input type="checkbox" id="chkCompartilharMinhaRenda" aria-labelledby="lblSwitchRenda">
+                                            <span class="switch-slider"></span>
+                                        </label>
+                                    </div>
+
+                                    <div class="family-switch-bar">
+                                        <div class="family-switch-info">
+                                            <strong id="lblSwitchDespesas">Compartilhar minhas despesas na visão familiar</strong>
+                                            <span>Quando desligado, suas despesas saem do consolidado familiar.</span>
+                                        </div>
+                                        <label class="switch-toggle">
+                                            <input type="checkbox" id="chkCompartilharMinhasDespesas" aria-labelledby="lblSwitchDespesas">
+                                            <span class="switch-slider"></span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="family-settings-grid">
+                                    <div>
+                                        <h4 class="sub-box-title">Membros e convites ativos</h4>
+                                        <div id="listaMembrosFamilia" class="income-list">
+                                            <div class="empty-state-sm">Nenhum membro vinculado ainda.</div>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <div id="blocoConvidarMembro" class="compact-invite-box">
+                                            <h4 class="sub-box-title">Convidar familiar</h4>
+                                            <p class="panel-subtitle" style="margin-bottom: 0.65rem;">Envie um convite com validade de 48h:</p>
+                                            <form id="formEnviarConviteFamilia" class="inline-action-form">
+                                                <label for="inputEmailConvidado" class="sr-only">E-mail do familiar para convite</label>
+                                                <input type="email" id="inputEmailConvidado" required placeholder="E-mail do familiar">
+                                                <button type="submit" class="btn btn-primary" id="btnEnviarConviteFamilia">Convidar</button>
+                                            </form>
+                                        </div>
+
+                                        <div id="blocoAceitarCodigoConvite" class="compact-invite-box">
+                                            <h4 class="sub-box-title">Possui um código de convite?</h4>
+                                            <p class="panel-subtitle" style="margin-bottom: 0.65rem;">Cole o código enviado pelo gestor da família:</p>
+                                            <form id="formAceitarConviteToken" class="inline-action-form">
+                                                <label for="inputTokenConvite" class="sr-only">Código de convite familiar</label>
+                                                <input type="text" id="inputTokenConvite" required placeholder="Código do convite">
+                                                <button type="submit" class="btn btn-success" id="btnAceitarConviteToken">Entrar</button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </section>
@@ -1182,6 +1268,6 @@
 
     <div id="toastContainer" class="toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
 
-    <script type="module" src="/js/main.js?v=3.3"></script>
+    <script type="module" src="/js/main.js?v=3.4"></script>
 </body>
 </html>
