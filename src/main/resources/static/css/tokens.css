@@ -18,10 +18,11 @@
     --bg-control: #12100D;
     --bg-hover: rgba(242, 236, 226, 0.055);
 
-    /* Linhas & Hairlines (12-16% ink) */
+    /* Linhas & Hairlines (12-16% ink) + Bordas de Controle (WCAG 1.4.11 >= 3:1) */
     --border-subtle: rgba(242, 236, 226, 0.095);
     --border-default: rgba(242, 236, 226, 0.16);
     --border-strong: rgba(242, 236, 226, 0.28);
+    --border-control: #6E675E;
 
     /* Tipografia (Warm off-white ink — contraste >= 13:1) */
     --text-primary: #F6F3EE;
@@ -135,10 +136,11 @@
     --bg-control: #F7F9F8;
     --bg-hover: rgba(6, 82, 92, 0.055);
 
-    /* Linhas & Hairlines */
+    /* Linhas & Hairlines + Bordas de Controle (WCAG 1.4.11 >= 3:1) */
     --border-subtle: rgba(6, 54, 62, 0.11);
     --border-default: rgba(6, 54, 62, 0.19);
     --border-strong: rgba(6, 54, 62, 0.34);
+    --border-control: #6A8287;
 
     /* Tipografia (Deep institutional teal-ink — contraste >= 9:1) */
     --text-primary: #09262B;
@@ -207,6 +209,11 @@
     box-sizing: border-box;
     margin: 0;
     padding: 0;
+}
+
+html {
+    scroll-padding-top: calc(var(--topbar-height) + 1.25rem);
+    scroll-padding-bottom: 8.5rem;
 }
 
 html, body {

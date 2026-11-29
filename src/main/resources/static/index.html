@@ -9,20 +9,20 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=3.4">
-    <link rel="stylesheet" href="/css/layout.css?v=3.4">
-    <link rel="stylesheet" href="/css/components.css?v=3.4">
-    <link rel="stylesheet" href="/css/reactbits.css?v=3.4">
+    <link rel="stylesheet" href="/css/tokens.css?v=3.5">
+    <link rel="stylesheet" href="/css/layout.css?v=3.5">
+    <link rel="stylesheet" href="/css/components.css?v=3.5">
+    <link rel="stylesheet" href="/css/reactbits.css?v=3.5">
 </head>
 <body>
-    <a class="skip-link" href="#dashboardView">Pular para o conteúdo</a>
+    <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
 
     <!-- ==========================================
          TELA 1: AUTENTICAÇÃO (SPLIT SCREEN EDITORIAL + REACT BITS DOTGRID)
          ========================================== -->
     <div id="authScreen" class="auth-screen">
         <div class="auth-split">
-            <aside class="auth-hero" aria-label="Apresentação do FinancialFamily">
+            <aside id="authHero" class="auth-hero" aria-label="Apresentação do FinancialFamily">
                 <canvas id="authHeroCanvas" class="rb-dotgrid-canvas" aria-hidden="true"></canvas>
                 <button type="button" id="btnPauseDotGrid" class="rb-pause-btn" aria-label="Pausar animação do fundo" aria-pressed="false"></button>
 
@@ -46,7 +46,7 @@
                     <p class="auth-hero-lead" data-rb-enter>Separe o orçamento previsto do caixa efetivamente pago, projete contas fixas automaticamente e acompanhe o consolidado familiar com papéis definidos.</p>
 
                     <!-- Live Product UI Showcase (taste-skill: real interface, fits cleanly in 100vh) -->
-                    <div class="hero-product-frame rb-spotlight" role="img" aria-label="Prévia do painel de sobra livre e lançamentos do FinancialFamily" data-rb-enter>
+                    <figure class="hero-product-frame rb-spotlight" aria-label="Exemplo ilustrativo do painel de sobra livre e lançamentos do FinancialFamily" data-rb-enter>
                         <div class="hero-frame-bar">
                             <span class="hero-frame-title">Painel Financeiro | Competência Mensal</span>
                             <span class="badge badge-paga">POSITIVO</span>
@@ -91,7 +91,7 @@
                                 <span class="hero-ledger-val">R$ 390,00</span>
                             </div>
                         </div>
-                    </div>
+                    </figure>
 
                     <!-- CTAs exclusivos da tela inicial centralizada no Mobile -->
                     <div class="auth-mobile-cta" data-rb-enter>
@@ -129,8 +129,8 @@
 
                     <div class="auth-tabs" id="authTabsWrap" data-active-tab="login" role="tablist" aria-label="Alternar entre Login e Cadastro">
                         <span class="rb-tab-indicator" aria-hidden="true"></span>
-                        <button type="button" class="auth-tab active" id="tabLoginBtn" role="tab" aria-selected="true" aria-controls="formLogin">Entrar</button>
-                        <button type="button" class="auth-tab" id="tabRegisterBtn" role="tab" aria-selected="false" aria-controls="formRegister">Criar Conta</button>
+                        <button type="button" class="auth-tab active" id="tabLoginBtn" role="tab" aria-selected="true" aria-controls="formLogin" tabindex="0">Entrar</button>
+                        <button type="button" class="auth-tab" id="tabRegisterBtn" role="tab" aria-selected="false" aria-controls="formRegister" tabindex="-1">Criar Conta</button>
                     </div>
 
                     <!-- 1. Login -->
@@ -296,7 +296,7 @@
 
                         <div class="form-group">
                             <label for="resetTokenInput">Código SMS (6 dígitos) ou token *</label>
-                            <input type="text" id="resetTokenInput" required placeholder="Ex.: 123456 ou token do link">
+                            <input type="text" id="resetTokenInput" required autocomplete="one-time-code" placeholder="Ex.: 123456 ou token do link">
                         </div>
 
                         <div class="form-group">
@@ -426,14 +426,15 @@
                 </div>
             </header>
 
-            <!-- TELA 2: PAINEL FINANCEIRO -->
-            <main id="dashboardView" class="container main-content" aria-label="Painel Financeiro">
+            <!-- TELA 2: PAINEL FINANCEIRO (ÁREA PRINCIPAL UNIFICADA) -->
+            <main id="mainWorkspace" tabindex="-1">
+            <section id="dashboardView" class="container main-content" aria-label="Painel Financeiro">
                 <section class="summary-grid" aria-label="Resumo financeiro do mês">
                     <article class="kpi-card kpi-income rb-spotlight">
                         <div class="kpi-header">
                             <span class="kpi-label">Receita total (entradas)</span>
                             <span class="kpi-icon-box income-box" aria-hidden="true">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true" focusable="false"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
                             </span>
                         </div>
                         <div class="kpi-value" id="kpiReceitaTotal">R$ 0,00</div>
@@ -444,7 +445,7 @@
                         <div class="kpi-header">
                             <span class="kpi-label">Despesas pagas (saídas)</span>
                             <span class="kpi-icon-box paid-box" aria-hidden="true">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true" focusable="false"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
                             </span>
                         </div>
                         <div class="kpi-value" id="kpiDespesasPagas">R$ 0,00</div>
@@ -455,11 +456,11 @@
                         <div class="kpi-header">
                             <span class="kpi-label">Despesas brutas (previsto)</span>
                             <span class="kpi-icon-box gross-box" aria-hidden="true">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true" focusable="false"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
                             </span>
                         </div>
                         <div class="kpi-value" id="kpiDespesasBrutas">R$ 0,00</div>
-                        <div class="progress-wrap" role="progressbar" aria-label="Progresso de quitação das despesas" aria-valuemin="0" aria-valuemax="100">
+                        <div class="progress-wrap" role="progressbar" aria-label="Progresso de quitação das despesas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                             <div class="progress-bar" id="progressPagas" style="width: 0%"></div>
                         </div>
                         <div class="kpi-sub" id="kpiProgressoTexto">0% das despesas do mês quitadas</div>
@@ -493,7 +494,7 @@
                         </div>
                         <div class="health-layout">
                             <div class="health-gauge-wrap" aria-hidden="true">
-                                <svg class="health-gauge-svg" viewBox="0 0 100 100">
+                                <svg class="health-gauge-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
                                     <circle class="health-gauge-track" cx="50" cy="50" r="42"></circle>
                                     <circle id="gaugeComprometimento" class="health-gauge-fill" cx="50" cy="50" r="42" stroke-dasharray="263.89" stroke-dashoffset="263.89"></circle>
                                 </svg>
@@ -507,7 +508,7 @@
                                     <span>Comprometimento bruto</span>
                                     <strong id="lblComprometimento" class="mono-num">0%</strong>
                                 </div>
-                                <div class="progress-wrap progress-lg" role="progressbar" aria-label="Percentual de comprometimento da renda" aria-valuemin="0" aria-valuemax="100">
+                                <div class="progress-wrap progress-lg" role="progressbar" aria-label="Percentual de comprometimento da renda" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                                     <div class="progress-bar" id="barComprometimento" style="width: 0%"></div>
                                 </div>
                                 <p class="kpi-sub" id="txtSaudeRecomendacao">Cadastre receitas e despesas do mês para acompanhar a saúde do orçamento.</p>
@@ -528,10 +529,10 @@
 
                         <div class="filters-bar">
                             <div class="filter-tabs" role="group" aria-label="Filtrar despesas">
-                                <button type="button" class="filter-btn active" data-filter="mes">Deste Mês</button>
-                                <button type="button" class="filter-btn" data-filter="pendentes">Pendentes</button>
-                                <button type="button" class="filter-btn" data-filter="pagas">Pagas</button>
-                                <button type="button" class="filter-btn" data-filter="todas">Todas</button>
+                                <button type="button" class="filter-btn active" data-filter="mes" aria-pressed="true">Deste Mês</button>
+                                <button type="button" class="filter-btn" data-filter="pendentes" aria-pressed="false">Pendentes</button>
+                                <button type="button" class="filter-btn" data-filter="pagas" aria-pressed="false">Pagas</button>
+                                <button type="button" class="filter-btn" data-filter="todas" aria-pressed="false">Todas</button>
                             </div>
                             <div class="search-wrap">
                                 <label for="inputBuscaDespesa" class="sr-only">Filtrar despesas por descrição ou categoria</label>
@@ -588,14 +589,14 @@
                         </div>
                     </div>
                 </section>
-            </main>
+            </section>
 
             <!-- TELA 3: MÓDULO FAMÍLIA -->
             <section id="familiaView" class="container main-content hidden" aria-label="Visão Consolidada da Família">
                 <div id="estadoSemFamiliaAtiva" class="panel hidden">
                     <div class="panel-header">
                         <div>
-                            <h3>Nenhum vínculo familiar ativo</h3>
+                            <h2>Nenhum vínculo familiar ativo</h2>
                             <p class="panel-subtitle">Convide membros ou aceite um convite em Minha Conta para habilitar o painel consolidado.</p>
                         </div>
                         <button type="button" class="btn btn-primary" id="btnIrConfigurarFamilia">Configurar Família em Minha Conta</button>
@@ -619,7 +620,7 @@
                             <div class="kpi-header">
                                 <span class="kpi-label">Renda familiar somada</span>
                                 <span class="kpi-icon-box income-box" aria-hidden="true">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true" focusable="false"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
                                 </span>
                             </div>
                             <div class="kpi-value" id="kpiFamReceitaTotal">R$ 0,00</div>
@@ -630,7 +631,7 @@
                             <div class="kpi-header">
                                 <span class="kpi-label">Despesas familiares pagas</span>
                                 <span class="kpi-icon-box paid-box" aria-hidden="true">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true" focusable="false"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
                                 </span>
                             </div>
                             <div class="kpi-value" id="kpiFamDespesasPagas">R$ 0,00</div>
@@ -641,11 +642,11 @@
                             <div class="kpi-header">
                                 <span class="kpi-label">Despesas familiares brutas</span>
                                 <span class="kpi-icon-box gross-box" aria-hidden="true">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" aria-hidden="true" focusable="false"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
                                 </span>
                             </div>
                             <div class="kpi-value" id="kpiFamDespesasBrutas">R$ 0,00</div>
-                            <div class="progress-wrap" role="progressbar" aria-label="Progresso de quitação familiar" aria-valuemin="0" aria-valuemax="100">
+                            <div class="progress-wrap" role="progressbar" aria-label="Progresso de quitação familiar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                                 <div class="progress-bar" id="progressFamPagas" style="width: 0%"></div>
                             </div>
                             <div class="kpi-sub" id="kpiFamProgressoTexto">0% quitado pela família</div>
@@ -781,7 +782,7 @@
                                 <div class="panel account-overview-card">
                                     <div>
                                         <div class="account-overview-top">
-                                            <h4>Dados cadastrais</h4>
+                                            <h3>Dados cadastrais</h3>
                                             <span class="badge badge-cat">Perfil</span>
                                         </div>
                                         <p class="panel-subtitle">Atualize seu nome, endereço de e-mail principal e canais de recuperação de conta.</p>
@@ -792,7 +793,7 @@
                                 <div class="panel account-overview-card">
                                     <div>
                                         <div class="account-overview-top">
-                                            <h4>Proteção e 2FA</h4>
+                                            <h3>Proteção e 2FA</h3>
                                             <span class="badge badge-pendente" id="overviewBadge2Fa">2FA Desativado</span>
                                         </div>
                                         <p class="panel-subtitle">Gerencie sua senha de acesso e a verificação em duas etapas por e-mail ou autenticador.</p>
@@ -803,7 +804,7 @@
                                 <div class="panel account-overview-card">
                                     <div>
                                         <div class="account-overview-top">
-                                            <h4>Grupo familiar</h4>
+                                            <h3>Grupo familiar</h3>
                                             <span class="badge badge-cat" id="overviewStatusFamilia">Individual</span>
                                         </div>
                                         <p class="panel-subtitle">Envie convites, aceite códigos recebidos e defina o compartilhamento de renda e despesas.</p>
@@ -828,7 +829,7 @@
                             <div class="panel danger-panel">
                                 <div class="danger-panel-inner">
                                     <div>
-                                        <h4>Encerrar e excluir conta</h4>
+                                        <h3>Encerrar e excluir conta</h3>
                                         <p>Esta ação apaga permanentemente seu usuário e todos os saldos e despesas vinculados.</p>
                                     </div>
                                     <button type="button" class="btn btn-danger-ghost" id="btnExcluirMinhaConta">Excluir Minha Conta</button>
@@ -850,24 +851,24 @@
                                     <div class="form-row">
                                         <div class="form-group">
                                             <label for="perfilInputNome">Nome completo *</label>
-                                            <input type="text" id="perfilInputNome" required minlength="3" maxlength="100" placeholder="Seu nome completo">
+                                            <input type="text" id="perfilInputNome" required minlength="3" maxlength="100" autocomplete="name" placeholder="Seu nome completo">
                                         </div>
 
                                         <div class="form-group">
                                             <label for="perfilInputEmail">Endereço de e-mail principal *</label>
-                                            <input type="email" id="perfilInputEmail" required placeholder="seu@email.com">
+                                            <input type="email" id="perfilInputEmail" required autocomplete="email" placeholder="seu@email.com">
                                         </div>
                                     </div>
 
                                     <div class="form-row">
                                         <div class="form-group">
                                             <label for="perfilInputTelefone">Telefone de recuperação (SMS)</label>
-                                            <input type="tel" id="perfilInputTelefone" maxlength="20" placeholder="(11) 99999-9999">
+                                            <input type="tel" id="perfilInputTelefone" maxlength="20" autocomplete="tel" placeholder="(11) 99999-9999">
                                         </div>
 
                                         <div class="form-group">
                                             <label for="perfilInputEmailRecuperacao">E-mail secundário de recuperação</label>
-                                            <input type="email" id="perfilInputEmailRecuperacao" placeholder="secundario@email.com">
+                                            <input type="email" id="perfilInputEmailRecuperacao" autocomplete="email" placeholder="secundario@email.com">
                                         </div>
                                     </div>
 
@@ -893,7 +894,7 @@
 
                                 <div class="form-group" style="max-width: 380px; margin-bottom: var(--space-3);">
                                     <label for="twoFaSenhaAtualInput">Confirme sua senha atual para alterar o 2FA *</label>
-                                    <input type="password" id="twoFaSenhaAtualInput" placeholder="Digite sua senha atual" autocomplete="current-password">
+                                    <input type="password" id="twoFaSenhaAtualInput" aria-required="true" placeholder="Digite sua senha atual" autocomplete="current-password">
                                 </div>
 
                                 <div class="twofa-actions">
@@ -913,7 +914,7 @@
                                     <p class="panel-subtitle" style="margin-top: var(--space-3);">2. Informe sua senha atual acima e o código de 6 dígitos gerado no aplicativo:</p>
                                     <div class="inline-action-form" style="max-width: 420px; margin-top: var(--space-2);">
                                         <label for="inputCodigoConfirmarTotp" class="sr-only">Código de 6 dígitos do app autenticador</label>
-                                        <input type="text" id="inputCodigoConfirmarTotp" minlength="6" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="Código 6 dígitos">
+                                        <input type="text" id="inputCodigoConfirmarTotp" minlength="6" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" placeholder="Código 6 dígitos">
                                         <button type="button" class="btn btn-primary btn-sm" id="btnConfirmarTotp">Confirmar e Ativar</button>
                                     </div>
                                 </div>
@@ -985,7 +986,7 @@
                                             <span>Suas receitas entram no cálculo da Sobra Livre da Família.</span>
                                         </div>
                                         <label class="switch-toggle">
-                                            <input type="checkbox" id="chkCompartilharMinhaRenda" aria-labelledby="lblSwitchRenda">
+                                            <input type="checkbox" role="switch" id="chkCompartilharMinhaRenda" aria-labelledby="lblSwitchRenda">
                                             <span class="switch-slider"></span>
                                         </label>
                                     </div>
@@ -996,7 +997,7 @@
                                             <span>Quando desligado, suas despesas saem do consolidado familiar.</span>
                                         </div>
                                         <label class="switch-toggle">
-                                            <input type="checkbox" id="chkCompartilharMinhasDespesas" aria-labelledby="lblSwitchDespesas">
+                                            <input type="checkbox" role="switch" id="chkCompartilharMinhasDespesas" aria-labelledby="lblSwitchDespesas">
                                             <span class="switch-slider"></span>
                                         </label>
                                     </div>
@@ -1037,6 +1038,7 @@
                     </div>
                 </div>
             </section>
+            </main>
 
             <!-- Rodapé Institucional Persistente -->
             <footer class="app-footer" aria-label="Rodapé institucional e documentos legais">
@@ -1266,8 +1268,8 @@
         </div>
     </aside>
 
-    <div id="toastContainer" class="toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=3.4"></script>
+    <script type="module" src="/js/main.js?v=3.5"></script>
 </body>
 </html>

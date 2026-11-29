@@ -306,6 +306,19 @@ export function inicializarDotGrid(canvasId, pauseBtnId) {
         if (!document.hidden) iniciar();
     });
 
+    const motionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    motionQuery?.addEventListener?.('change', (e) => {
+        paused = e.matches;
+        atualizarBotaoPause();
+        if (paused && rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+            desenhar(performance.now());
+        } else if (!paused) {
+            iniciar();
+        }
+    });
+
     lerCoresTema();
     atualizarBotaoPause();
     redimensionar();

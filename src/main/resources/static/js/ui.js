@@ -50,11 +50,50 @@ export function showToast(message, type = 'success') {
     const container = document.getElementById('toastContainer');
     if (!container) return;
     const toast = document.createElement('div');
+    const isError = type === 'error';
     toast.className = `toast ${type}`;
-    toast.setAttribute('role', type === 'error' ? 'alert' : 'status');
+    toast.setAttribute('role', isError ? 'alert' : 'status');
+    toast.setAttribute('aria-live', isError ? 'assertive' : 'polite');
+    toast.setAttribute('aria-atomic', 'true');
     toast.textContent = message;
     container.appendChild(toast);
-    setTimeout(() => toast.remove(), 4200);
+    setTimeout(() => toast.remove(), isError ? 7000 : 4500);
+}
+
+export function definirErroCampo(inputEl, mensagem = '') {
+    if (!inputEl || !inputEl.id) return;
+    const erroId = `${inputEl.id}Error`;
+    let erroEl = document.getElementById(erroId);
+    if (!erroEl) {
+        erroEl = document.createElement('small');
+        erroEl.id = erroId;
+        erroEl.className = 'field-error-msg hidden';
+        erroEl.setAttribute('role', 'alert');
+        inputEl.insertAdjacentElement('afterend', erroEl);
+        inputEl.addEventListener('input', () => {
+            if (inputEl.hasAttribute('aria-invalid')) {
+                definirErroCampo(inputEl, '');
+            }
+        });
+    }
+
+    const descAtual = (inputEl.getAttribute('aria-describedby') || '')
+        .split(/\s+/)
+        .filter(id => id && id !== erroId);
+
+    if (mensagem) {
+        inputEl.setAttribute('aria-invalid', 'true');
+        inputEl.setAttribute('aria-describedby', [...descAtual, erroId].join(' '));
+        erroEl.textContent = `⚠ ${mensagem}`;
+        erroEl.classList.remove('hidden');
+        inputEl.focus();
+    } else {
+        inputEl.removeAttribute('aria-invalid');
+        if (descAtual.length > 0) inputEl.setAttribute('aria-describedby', descAtual.join(' '));
+        else inputEl.removeAttribute('aria-describedby');
+        erroEl.textContent = '';
+        erroEl.classList.add('hidden');
+    }
 }
 
 export function renderizarStatusPill(el, status) {
@@ -222,6 +261,23 @@ export function confirmarAcaoDestrutiva(titulo, texto, rotuloBotao = 'Confirmar'
     });
 }
 
+export function prenderFocoNoContenedor(e, containerEl) {
+    if (!containerEl || e.key !== 'Tab') return;
+    const focaveis = obterFocaveis(containerEl);
+    if (focaveis.length === 0) return;
+    const primeiro = focaveis[0];
+    const ultimo = focaveis[focaveis.length - 1];
+    if (e.shiftKey && document.activeElement === primeiro) {
+        e.preventDefault();
+        ultimo.focus();
+    } else if (!e.shiftKey && document.activeElement === ultimo) {
+        e.preventDefault();
+        primeiro.focus();
+    }
+}
+
+let ultimoFocoSidebar = null;
+
 export function inicializarModaisEConfirmacao() {
     const backdropConf = document.getElementById('modalConfirmacao');
     const cancelar = () => fecharModalAcessivel(backdropConf);
@@ -243,26 +299,24 @@ export function inicializarModaisEConfirmacao() {
     });
 
     document.addEventListener('keydown', (e) => {
+        const sidebar = document.getElementById('appSidebar');
+        const sidebarAberta = Boolean(sidebar?.classList.contains('is-open'));
+
         if (e.key === 'Escape') {
             if (modalAtivoEl) {
                 e.preventDefault();
                 fecharModalAcessivel(modalAtivoEl);
-            } else {
-                fecharSidebarMobile();
+            } else if (sidebarAberta) {
+                e.preventDefault();
+                fecharSidebarMobile(true);
             }
             return;
         }
-        if (e.key === 'Tab' && modalAtivoEl) {
-            const focaveis = obterFocaveis(modalAtivoEl);
-            if (focaveis.length === 0) return;
-            const primeiro = focaveis[0];
-            const ultimo = focaveis[focaveis.length - 1];
-            if (e.shiftKey && document.activeElement === primeiro) {
-                e.preventDefault();
-                ultimo.focus();
-            } else if (!e.shiftKey && document.activeElement === ultimo) {
-                e.preventDefault();
-                primeiro.focus();
+        if (e.key === 'Tab') {
+            if (modalAtivoEl) {
+                prenderFocoNoContenedor(e, modalAtivoEl);
+            } else if (sidebarAberta) {
+                prenderFocoNoContenedor(e, sidebar);
             }
         }
     });
@@ -275,16 +329,32 @@ export function abrirSidebarMobile() {
     const sidebar = document.getElementById('appSidebar');
     const backdrop = document.getElementById('sidebarBackdrop');
     const btn = document.getElementById('btnOpenSidebar');
-    if (sidebar) sidebar.classList.add('is-open');
-    if (backdrop) backdrop.classList.remove('hidden');
-    if (btn) btn.setAttribute('aria-expanded', 'true');
+    if (!sidebar) return;
+    ultimoFocoSidebar = document.activeElement;
+    sidebar.classList.add('is-open');
+    sidebar.setAttribute('role', 'dialog');
+    sidebar.setAttribute('aria-modal', 'true');
+    backdrop?.classList.remove('hidden');
+    btn?.setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => {
+        document.getElementById('btnCloseSidebar')?.focus();
+    });
 }
 
-export function fecharSidebarMobile() {
+export function fecharSidebarMobile(restaurarFoco = false) {
     const sidebar = document.getElementById('appSidebar');
     const backdrop = document.getElementById('sidebarBackdrop');
     const btn = document.getElementById('btnOpenSidebar');
-    if (sidebar) sidebar.classList.remove('is-open');
-    if (backdrop) backdrop.classList.add('hidden');
-    if (btn) btn.setAttribute('aria-expanded', 'false');
+    const estavaAberta = Boolean(sidebar?.classList.contains('is-open'));
+    if (sidebar) {
+        sidebar.classList.remove('is-open');
+        sidebar.removeAttribute('role');
+        sidebar.removeAttribute('aria-modal');
+    }
+    backdrop?.classList.add('hidden');
+    btn?.setAttribute('aria-expanded', 'false');
+    if (restaurarFoco && estavaAberta && ultimoFocoSidebar && typeof ultimoFocoSidebar.focus === 'function') {
+        ultimoFocoSidebar.focus();
+    }
+    ultimoFocoSidebar = null;
 }

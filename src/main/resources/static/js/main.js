@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=3.4';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=3.4';
+} from './state.js?v=3.5';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=3.5';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -23,25 +23,27 @@ import {
     atualizarDicaConfirmacao,
     brToIsoDate,
     confirmarAcaoDestrutiva,
+    definirErroCampo,
     escapeHtml,
     fecharModalAcessivel,
     fecharSidebarMobile,
     formatCurrency,
     inicializarModaisEConfirmacao,
     isoToBrDate,
+    prenderFocoNoContenedor,
     renderizarAvatarElemento,
     renderizarBadgePagamento,
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js?v=3.4';
+} from './ui.js?v=3.5';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js?v=3.4';
+} from './reactbits.js?v=3.5';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -160,6 +162,7 @@ function navegarPara(aba, subAbaConta = null) {
         mobileNavAccountBtn?.setAttribute('aria-current', 'page');
         monthSelectorBar.classList.add('hidden');
         if (topbarTitle) topbarTitle.textContent = 'Minha Conta e Configurações';
+        document.title = 'Minha Conta e Configurações | FinancialFamily';
         atualizarDadosUsuarioNaTela();
         document.getElementById('statTotalDespesas').textContent = String(state.totalDespesasCount || state.despesas.length);
         document.getElementById('statTotalSaldos').textContent = String(state.saldos.length);
@@ -172,6 +175,7 @@ function navegarPara(aba, subAbaConta = null) {
         mobileNavFamiliaBtn?.setAttribute('aria-current', 'page');
         monthSelectorBar.classList.remove('hidden');
         if (topbarTitle) topbarTitle.textContent = 'Visão Consolidada da Família';
+        document.title = 'Visão Consolidada da Família | FinancialFamily';
         carregarModuloFamilia();
     } else {
         state.abaAtiva = 'dashboard';
@@ -182,14 +186,26 @@ function navegarPara(aba, subAbaConta = null) {
         mobileNavDashboardBtn?.setAttribute('aria-current', 'page');
         monthSelectorBar.classList.remove('hidden');
         if (topbarTitle) topbarTitle.textContent = 'Painel Financeiro';
+        document.title = 'Painel Financeiro | FinancialFamily';
     }
 }
 
+let ultimoFocoSheetAuth = null;
+
 function abrirSheetAuthMobile(modo = 'login') {
+    ultimoFocoSheetAuth = document.activeElement;
     mostrarTelaAuth(modo);
     const authScreen = document.getElementById('authScreen');
+    const authHero = document.getElementById('authHero');
+    const authCardDialog = document.getElementById('authCardDialog');
     authScreen?.classList.add('is-mobile-auth-open');
     if (window.innerWidth <= 1024) {
+        if (authHero) authHero.inert = true;
+        if (authCardDialog) {
+            authCardDialog.setAttribute('role', 'dialog');
+            authCardDialog.setAttribute('aria-modal', 'true');
+            authCardDialog.setAttribute('aria-label', 'Acesso à conta');
+        }
         document.body.style.overflow = 'hidden';
         requestAnimationFrame(() => {
             const targetInput = modo === 'register'
@@ -200,9 +216,23 @@ function abrirSheetAuthMobile(modo = 'login') {
     }
 }
 
-function fecharSheetAuthMobile() {
-    document.getElementById('authScreen')?.classList.remove('is-mobile-auth-open');
+function fecharSheetAuthMobile(restaurarFoco = false) {
+    const authScreen = document.getElementById('authScreen');
+    const authHero = document.getElementById('authHero');
+    const authCardDialog = document.getElementById('authCardDialog');
+    const estavaAberto = Boolean(authScreen?.classList.contains('is-mobile-auth-open'));
+    authScreen?.classList.remove('is-mobile-auth-open');
+    if (authHero) authHero.inert = false;
+    if (authCardDialog) {
+        authCardDialog.removeAttribute('role');
+        authCardDialog.removeAttribute('aria-modal');
+        authCardDialog.removeAttribute('aria-label');
+    }
     document.body.style.overflow = '';
+    if (restaurarFoco && estavaAberto && ultimoFocoSheetAuth && typeof ultimoFocoSheetAuth.focus === 'function') {
+        ultimoFocoSheetAuth.focus();
+    }
+    ultimoFocoSheetAuth = null;
 }
 
 function mostrarTelaAuth(modo = 'login', emailVerificacao = '') {
@@ -210,8 +240,28 @@ function mostrarTelaAuth(modo = 'login', emailVerificacao = '') {
     authScreen.classList.remove('hidden');
     document.getElementById('appScreen').classList.add('hidden');
 
+    const titulosAuth = {
+        login: 'Entrar | FinancialFamily',
+        register: 'Criar Conta | FinancialFamily',
+        verify: 'Confirmar E-mail | FinancialFamily',
+        '2fa': 'Verificação em 2 Fatores | FinancialFamily',
+        forgot: 'Recuperar Senha | FinancialFamily',
+        reset: 'Redefinir Senha | FinancialFamily'
+    };
+    document.title = titulosAuth[modo] || 'FinancialFamily | Gestão Financeira Familiar';
+
     if (['verify', '2fa', 'forgot', 'reset'].includes(modo)) {
         authScreen.classList.add('is-mobile-auth-open');
+        if (window.innerWidth <= 1024) {
+            const authHero = document.getElementById('authHero');
+            const authCardDialog = document.getElementById('authCardDialog');
+            if (authHero) authHero.inert = true;
+            if (authCardDialog) {
+                authCardDialog.setAttribute('role', 'dialog');
+                authCardDialog.setAttribute('aria-modal', 'true');
+                authCardDialog.setAttribute('aria-label', 'Acesso à conta');
+            }
+        }
     }
 
     const tabsWrap = document.getElementById('authTabsWrap');
@@ -248,16 +298,20 @@ function mostrarTelaAuth(modo = 'login', emailVerificacao = '') {
         tabsWrap.dataset.activeTab = 'register';
         tabRegisterBtn.classList.add('active');
         tabRegisterBtn.setAttribute('aria-selected', 'true');
+        tabRegisterBtn.setAttribute('tabindex', '0');
         tabLoginBtn.classList.remove('active');
         tabLoginBtn.setAttribute('aria-selected', 'false');
+        tabLoginBtn.setAttribute('tabindex', '-1');
         document.getElementById('formRegister').classList.remove('hidden');
     } else {
         tabsWrap.classList.remove('hidden');
         tabsWrap.dataset.activeTab = 'login';
         tabLoginBtn.classList.add('active');
         tabLoginBtn.setAttribute('aria-selected', 'true');
+        tabLoginBtn.setAttribute('tabindex', '0');
         tabRegisterBtn.classList.remove('active');
         tabRegisterBtn.setAttribute('aria-selected', 'false');
+        tabRegisterBtn.setAttribute('tabindex', '-1');
         document.getElementById('formLogin').classList.remove('hidden');
     }
 }
@@ -312,7 +366,9 @@ async function carregarResumoMes() {
         renderizarStatusPill(document.getElementById('badgeStatusFinanceiro'), resumo.status);
 
         const pctQuitado = brutas > 0 ? Math.min(100, Math.round((pagas / brutas) * 100)) : 0;
-        document.getElementById('progressPagas').style.width = `${pctQuitado}%`;
+        const elProgressPagas = document.getElementById('progressPagas');
+        elProgressPagas.style.width = `${pctQuitado}%`;
+        elProgressPagas.parentElement?.setAttribute('aria-valuenow', String(pctQuitado));
         document.getElementById('kpiProgressoTexto').textContent = `${pctQuitado}% das despesas do mês quitadas`;
 
         const pctComprometido = receita > 0 ? Math.min(100, Math.round((brutas / receita) * 100)) : (brutas > 0 ? 100 : 0);
@@ -330,6 +386,7 @@ async function carregarResumoMes() {
             gaugeCircle.classList.remove('is-warning', 'is-danger');
         }
         barComp.style.width = `${pctComprometido}%`;
+        barComp.parentElement?.setAttribute('aria-valuenow', String(pctComprometido));
         barComp.classList.remove('progress-bar--warning', 'progress-bar--danger');
         lblComp.classList.remove('text-healthy', 'text-warning', 'text-danger');
         txtRec.classList.remove('text-healthy', 'text-warning', 'text-danger');
@@ -656,7 +713,9 @@ async function carregarResumoFamiliaMes() {
         renderizarStatusPill(document.getElementById('badgeFamStatus'), resumo.status);
 
         const pct = brutas > 0 ? Math.min(100, Math.round((pagas / brutas) * 100)) : 0;
-        document.getElementById('progressFamPagas').style.width = `${pct}%`;
+        const elProgressFamPagas = document.getElementById('progressFamPagas');
+        elProgressFamPagas.style.width = `${pct}%`;
+        elProgressFamPagas.parentElement?.setAttribute('aria-valuenow', String(pct));
         document.getElementById('kpiFamProgressoTexto').textContent = `${pct}% quitado pela família`;
         document.getElementById('badgeTotalMembrosFamilia').textContent = `${resumo.totalMembrosAtivos} Membros Ativos`;
     } catch (err) {
@@ -734,9 +793,9 @@ function renderizarPainelDespesasFamilia() {
 
     barraFiltro.classList.remove('hidden');
     tabsEl.innerHTML = [
-        `<button type="button" class="filter-btn ${state.filtroResponsavelFamilia === 'todos' ? 'active' : ''}" data-resp="todos">Todos (${lista.length})</button>`,
+        `<button type="button" class="filter-btn ${state.filtroResponsavelFamilia === 'todos' ? 'active' : ''}" data-resp="todos" aria-pressed="${state.filtroResponsavelFamilia === 'todos' ? 'true' : 'false'}">Todos (${lista.length})</button>`,
         ...ordenados.map(([nome, dados]) =>
-            `<button type="button" class="filter-btn ${state.filtroResponsavelFamilia === nome ? 'active' : ''}" data-resp="${escapeHtml(nome)}">${escapeHtml(nome)} (${dados.qtd})</button>`
+            `<button type="button" class="filter-btn ${state.filtroResponsavelFamilia === nome ? 'active' : ''}" data-resp="${escapeHtml(nome)}" aria-pressed="${state.filtroResponsavelFamilia === nome ? 'true' : 'false'}">${escapeHtml(nome)} (${dados.qtd})</button>`
         )
     ].join('');
 
@@ -993,10 +1052,25 @@ document.addEventListener('DOMContentLoaded', async () => {
         btn.addEventListener('click', alternarTema);
     });
 
+    // Skip Link dinâmico (aponta sempre para o conteúdo principal visível)
+    document.getElementById('skipLinkMain')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        const authVisivel = !document.getElementById('authScreen')?.classList.contains('hidden');
+        const alvo = authVisivel
+            ? (window.innerWidth <= 1024 && !document.getElementById('authScreen').classList.contains('is-mobile-auth-open')
+                ? document.getElementById('btnAbrirLoginMobile')
+                : document.getElementById('authCardDialog'))
+            : document.getElementById('mainWorkspace');
+        if (alvo) {
+            if (!alvo.hasAttribute('tabindex')) alvo.setAttribute('tabindex', '-1');
+            alvo.focus();
+        }
+    });
+
     // Sidebar Mobile Drawer
     document.getElementById('btnOpenSidebar')?.addEventListener('click', abrirSidebarMobile);
-    document.getElementById('btnCloseSidebar')?.addEventListener('click', fecharSidebarMobile);
-    document.getElementById('sidebarBackdrop')?.addEventListener('click', fecharSidebarMobile);
+    document.getElementById('btnCloseSidebar')?.addEventListener('click', () => fecharSidebarMobile(true));
+    document.getElementById('sidebarBackdrop')?.addEventListener('click', () => fecharSidebarMobile(true));
 
     // Navegação Desktop & Mobile Bottom Bar
     document.getElementById('brandHomeLink')?.addEventListener('click', () => navegarPara('dashboard'));
@@ -1014,13 +1088,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Sheet de Login Mobile (Welcome Screen -> Abrir opções de login)
     document.getElementById('btnAbrirLoginMobile')?.addEventListener('click', () => abrirSheetAuthMobile('login'));
     document.getElementById('btnAbrirCadastroMobile')?.addEventListener('click', () => abrirSheetAuthMobile('register'));
-    document.getElementById('btnFecharAuthMobile')?.addEventListener('click', fecharSheetAuthMobile);
+    document.getElementById('btnFecharAuthMobile')?.addEventListener('click', () => fecharSheetAuthMobile(true));
     document.getElementById('authSheetBackdrop')?.addEventListener('click', (e) => {
-        if (e.target === e.currentTarget) fecharSheetAuthMobile();
+        if (e.target === e.currentTarget) fecharSheetAuthMobile(true);
     });
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && document.getElementById('authScreen')?.classList.contains('is-mobile-auth-open')) {
-            fecharSheetAuthMobile();
+        const authSheetAberto = Boolean(document.getElementById('authScreen')?.classList.contains('is-mobile-auth-open'));
+        if (!authSheetAberto || window.innerWidth > 1024) return;
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            fecharSheetAuthMobile(true);
+        } else if (e.key === 'Tab') {
+            prenderFocoNoContenedor(e, document.getElementById('authCardDialog'));
         }
     });
     document.getElementById('btnVoltarPainel')?.addEventListener('click', () => navegarPara('dashboard'));
@@ -1082,8 +1161,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Filtros e paginação de despesas
     document.querySelectorAll('#dashboardView .filter-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-            document.querySelectorAll('#dashboardView .filter-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('#dashboardView .filter-btn').forEach(b => {
+                b.classList.remove('active');
+                b.setAttribute('aria-pressed', 'false');
+            });
             btn.classList.add('active');
+            btn.setAttribute('aria-pressed', 'true');
             state.filtroDespesa = btn.dataset.filter;
             renderizarDespesas();
         });
@@ -1103,9 +1186,18 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderizarSaldos();
     });
 
-    // Tabs Login / Cadastro
-    document.getElementById('tabLoginBtn')?.addEventListener('click', () => mostrarTelaAuth('login'));
-    document.getElementById('tabRegisterBtn')?.addEventListener('click', () => mostrarTelaAuth('register'));
+    // Tabs Login / Cadastro (clique + WAI-ARIA teclado)
+    const tabLoginBtn = document.getElementById('tabLoginBtn');
+    const tabRegisterBtn = document.getElementById('tabRegisterBtn');
+    tabLoginBtn?.addEventListener('click', () => mostrarTelaAuth('login'));
+    tabRegisterBtn?.addEventListener('click', () => mostrarTelaAuth('register'));
+    document.getElementById('authTabsWrap')?.addEventListener('keydown', (e) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+        e.preventDefault();
+        const irCadastro = e.key === 'End' || (e.key !== 'Home' && document.activeElement === tabLoginBtn);
+        mostrarTelaAuth(irCadastro ? 'register' : 'login');
+        (irCadastro ? tabRegisterBtn : tabLoginBtn)?.focus();
+    });
     document.getElementById('btnBackToLogin')?.addEventListener('click', () => mostrarTelaAuth('login'));
 
     // Checklist em tempo real das senhas
@@ -1181,13 +1273,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     const formRegister = document.getElementById('formRegister');
     formRegister.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const senha = document.getElementById('regSenha').value;
-        const confirmacao = document.getElementById('regConfirmacaoSenha').value;
+        const regSenhaEl = document.getElementById('regSenha');
+        const regConfEl = document.getElementById('regConfirmacaoSenha');
+        const senha = regSenhaEl.value;
+        const confirmacao = regConfEl.value;
+        definirErroCampo(regSenhaEl, '');
+        definirErroCampo(regConfEl, '');
         if (!atualizarChecklistSenha(senha, 'regPwdRules')) {
+            definirErroCampo(regSenhaEl, 'A senha precisa atender a todos os requisitos de segurança.');
             showToast('A senha precisa atender a todos os requisitos de segurança.', 'error');
             return;
         }
         if (senha !== confirmacao) {
+            definirErroCampo(regConfEl, 'A confirmação de senha não coincide.');
             showToast('A confirmação de senha não coincide.', 'error');
             return;
         }
@@ -1299,9 +1397,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.getElementById('btnAtivar2FaEmail')?.addEventListener('click', async () => {
         const senhaInput = document.getElementById('twoFaSenhaAtualInput');
+        definirErroCampo(senhaInput, '');
         if (!senhaInput?.value) {
+            definirErroCampo(senhaInput, 'Digite sua senha atual acima para ativar o 2FA.');
             showToast('Digite sua senha atual acima para ativar o 2FA.', 'error');
-            return senhaInput?.focus();
+            return;
         }
         try {
             const perfil = await apiFetch('/auth/2fa/ativar-email', {
@@ -1338,12 +1438,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.getElementById('btnConfirmarTotp')?.addEventListener('click', async () => {
         const senhaInput = document.getElementById('twoFaSenhaAtualInput');
-        const codigo = document.getElementById('inputCodigoConfirmarTotp')?.value.trim() || '';
+        const codigoInput = document.getElementById('inputCodigoConfirmarTotp');
+        const codigo = codigoInput?.value.trim() || '';
+        definirErroCampo(senhaInput, '');
+        definirErroCampo(codigoInput, '');
         if (!senhaInput?.value) {
+            definirErroCampo(senhaInput, 'Digite sua senha atual acima para confirmar o 2FA.');
             showToast('Digite sua senha atual acima para confirmar o 2FA.', 'error');
-            return senhaInput?.focus();
+            return;
         }
         if (!/^\d{6}$/.test(codigo)) {
+            definirErroCampo(codigoInput, 'Informe o código de 6 dígitos do aplicativo autenticador.');
             showToast('Informe o código de 6 dígitos do aplicativo autenticador.', 'error');
             return;
         }
@@ -1363,9 +1468,11 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.getElementById('btnDesativar2Fa')?.addEventListener('click', async () => {
         const senhaInput = document.getElementById('twoFaSenhaAtualInput');
+        definirErroCampo(senhaInput, '');
         if (!senhaInput?.value) {
+            definirErroCampo(senhaInput, 'Digite sua senha atual acima para desativar o 2FA.');
             showToast('Digite sua senha atual acima para desativar o 2FA.', 'error');
-            return senhaInput?.focus();
+            return;
         }
         const ok = await confirmarAcaoDestrutiva(
             'Desativar Verificação em 2 Fatores',
@@ -1439,12 +1546,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.getElementById('formRedefinirSenha')?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const novaSenha = document.getElementById('resetNovaSenha').value;
-        const confirmacaoNovaSenha = document.getElementById('resetConfirmacaoSenha').value;
+        const resetPwdEl = document.getElementById('resetNovaSenha');
+        const resetConfEl = document.getElementById('resetConfirmacaoSenha');
+        const novaSenha = resetPwdEl.value;
+        const confirmacaoNovaSenha = resetConfEl.value;
+        definirErroCampo(resetPwdEl, '');
+        definirErroCampo(resetConfEl, '');
         if (!atualizarChecklistSenha(novaSenha, 'resetPwdRules')) {
+            definirErroCampo(resetPwdEl, 'A nova senha precisa atender a todas as regras de segurança.');
             return showToast('A nova senha precisa atender a todas as regras de segurança.', 'error');
         }
         if (novaSenha !== confirmacaoNovaSenha) {
+            definirErroCampo(resetConfEl, 'A confirmação da nova senha não coincide.');
             return showToast('A confirmação da nova senha não coincide.', 'error');
         }
         const btn = document.getElementById('btnConfirmarResetSenha');
@@ -1550,12 +1663,18 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     document.getElementById('formAlterarSenha')?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const novaSenha = document.getElementById('novaSenhaInput').value;
-        const confirmacaoNovaSenha = document.getElementById('confirmacaoNovaSenhaInput').value;
+        const novaPwdEl = document.getElementById('novaSenhaInput');
+        const confPwdEl = document.getElementById('confirmacaoNovaSenhaInput');
+        const novaSenha = novaPwdEl.value;
+        const confirmacaoNovaSenha = confPwdEl.value;
+        definirErroCampo(novaPwdEl, '');
+        definirErroCampo(confPwdEl, '');
         if (!atualizarChecklistSenha(novaSenha, 'perfilPwdRules')) {
+            definirErroCampo(novaPwdEl, 'A nova senha precisa atender a todas as regras de segurança.');
             return showToast('A nova senha precisa atender a todas as regras de segurança.', 'error');
         }
         if (novaSenha !== confirmacaoNovaSenha) {
+            definirErroCampo(confPwdEl, 'A confirmação da nova senha não coincide.');
             return showToast('A confirmação da nova senha não coincide.', 'error');
         }
         const btn = document.getElementById('btnAtualizarSenha');

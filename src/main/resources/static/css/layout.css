@@ -580,7 +580,7 @@
     display: inline-flex;
     align-items: center;
     background-color: var(--bg-surface);
-    border: 1px solid var(--border-default);
+    border: 1px solid var(--border-control);
     border-radius: var(--radius-md);
     padding: 2px;
 }
@@ -682,11 +682,14 @@
 @media (max-width: 1024px) {
     .app-sidebar {
         transform: translateX(-100%);
+        visibility: hidden;
         box-shadow: var(--shadow-lg);
+        transition: transform var(--m-slide) var(--ease), visibility var(--m-slide) var(--ease);
     }
 
     .app-sidebar.is-open {
         transform: translateX(0);
+        visibility: visible;
     }
 
     .app-sidebar .sidebar-close-btn {
@@ -966,6 +969,10 @@
 
     .topbar-page-title {
         font-size: var(--text-base);
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        line-height: 1.25;
     }
 
     .topbar-controls {
