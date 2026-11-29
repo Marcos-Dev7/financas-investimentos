@@ -1650,6 +1650,13 @@
         width: 100%;
     }
 
+    .toast-container {
+        left: var(--space-3);
+        right: var(--space-3);
+        bottom: calc(78px + env(safe-area-inset-bottom));
+        max-width: none;
+    }
+
     .cookie-banner {
         left: var(--space-3);
         right: var(--space-3);
@@ -1665,6 +1672,20 @@
 
     .cookie-banner-actions .btn-primary {
         grid-column: 1 / -1;
+    }
+
+    .form-group input[type="text"],
+    .form-group input[type="email"],
+    .form-group input[type="password"],
+    .form-group input[type="number"],
+    .form-group input[type="date"],
+    .form-group input[type="tel"],
+    .form-group input[type="search"],
+    .form-group select,
+    .input-search,
+    .inline-action-form input,
+    .select-mes {
+        font-size: 16px;
     }
 
     .form-row,

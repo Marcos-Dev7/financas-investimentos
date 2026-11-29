@@ -9,7 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/styles.css">
+    <link rel="stylesheet" href="/css/tokens.css?v=3.3">
+    <link rel="stylesheet" href="/css/layout.css?v=3.3">
+    <link rel="stylesheet" href="/css/components.css?v=3.3">
+    <link rel="stylesheet" href="/css/reactbits.css?v=3.3">
 </head>
 <body>
     <a class="skip-link" href="#dashboardView">Pular para o conteúdo</a>
@@ -71,7 +74,7 @@
                                 </div>
                                 <span class="hero-ledger-val">R$ 2.150,00</span>
                             </div>
-                            <div class="hero-ledger-row">
+                            <div class="hero-ledger-row hero-ledger-row--extra">
                                 <div class="hero-ledger-left">
                                     <span class="badge badge-paga">Paga</span>
                                     <span class="hero-ledger-name">Supermercado Mensal</span>
@@ -89,37 +92,39 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- CTAs exclusivos da tela inicial centralizada no Mobile -->
+                    <div class="auth-mobile-cta" data-rb-enter>
+                        <button type="button" class="btn btn-primary btn-block btn-lg" id="btnAbrirLoginMobile">
+                            Fazer seu login
+                        </button>
+                        <button type="button" class="btn btn-outline btn-block btn-lg" id="btnAbrirCadastroMobile">
+                            Criar nova conta
+                        </button>
+                    </div>
                 </div>
 
                 <div class="auth-hero-footer">
                     <span>&copy; 2026 FinancialFamily</span>
                     <div class="footer-legal-links">
+                        <button type="button" class="btn-link-inline" id="btnAbrirCookiesHero">Cookies</button>
+                        <span class="legal-sep" aria-hidden="true">/</span>
                         <a href="/termos.html" target="_blank" rel="noopener noreferrer" class="legal-inline-link">Termos de Uso</a>
                         <span class="legal-sep" aria-hidden="true">/</span>
-                        <a href="/privacidade.html" target="_blank" rel="noopener noreferrer" class="legal-inline-link">Política de Privacidade</a>
+                        <a href="/privacidade.html" target="_blank" rel="noopener noreferrer" class="legal-inline-link">Privacidade</a>
                     </div>
                 </div>
             </aside>
 
-            <main class="auth-card-container" aria-label="Autenticação de usuário">
-                <div class="auth-mobile-topbar">
-                    <div class="brand-hero">
-                        <img src="/logo.png" alt="FinancialFamily" class="brand-logo">
-                        <div>
-                            <span class="brand-title">Financial<span class="wordmark-accent">Family</span></span>
-                            <p class="brand-subtitle">Orçamento e Caixa Familiar</p>
+            <main class="auth-card-container" id="authSheetBackdrop" aria-label="Autenticação de usuário">
+                <div class="auth-card rb-spotlight" id="authCardDialog">
+                    <div class="auth-sheet-handle" aria-hidden="true"></div>
+                    <div class="auth-card-brand-row">
+                        <div class="auth-card-brand-top">
+                            <img src="/logo.png" alt="" class="brand-logo-sm" aria-hidden="true">
+                            <span>Acesso à conta</span>
                         </div>
-                    </div>
-                    <button type="button" class="btn-theme-toggle" data-theme-toggle aria-label="Alternar tema claro e escuro">
-                        <span class="theme-icon" aria-hidden="true"></span>
-                        <span class="theme-label">Claro</span>
-                    </button>
-                </div>
-
-                <div class="auth-card rb-spotlight">
-                    <div class="auth-card-brand-top">
-                        <img src="/logo.png" alt="" class="brand-logo-sm" aria-hidden="true">
-                        <span>Acesso à conta</span>
+                        <button type="button" class="btn-close auth-sheet-close" id="btnFecharAuthMobile" aria-label="Fechar janela de login">&times;</button>
                     </div>
 
                     <div class="auth-tabs" id="authTabsWrap" data-active-tab="login" role="tablist" aria-label="Alternar entre Login e Cadastro">
@@ -960,6 +965,26 @@
                     </nav>
                 </div>
             </footer>
+
+            <!-- Barra de Navegação Inferior Nativa no Mobile (ui-ux-pro-max) -->
+            <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="Navegação rápida mobile">
+                <button type="button" class="mobile-nav-item active" id="mobileNavDashboardBtn" data-mobile-nav="dashboard" aria-current="page">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+                    <span>Painel</span>
+                </button>
+                <button type="button" class="mobile-nav-item hidden" id="mobileNavFamiliaBtn" data-mobile-nav="familia">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                    <span>Família</span>
+                </button>
+                <button type="button" class="mobile-nav-cta" id="mobileBtnNovaDespesa" aria-label="Cadastrar nova despesa">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    <span>Despesa</span>
+                </button>
+                <button type="button" class="mobile-nav-item" id="mobileNavAccountBtn" data-mobile-nav="account">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                    <span>Conta</span>
+                </button>
+            </nav>
         </div>
     </div>
 
@@ -1157,6 +1182,6 @@
 
     <div id="toastContainer" class="toast-container" role="status" aria-live="polite" aria-atomic="true"></div>
 
-    <script type="module" src="/js/main.js"></script>
+    <script type="module" src="/js/main.js?v=3.3"></script>
 </body>
 </html>

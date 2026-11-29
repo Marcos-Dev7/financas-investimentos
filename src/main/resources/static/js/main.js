@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js';
+} from './state.js?v=3.3';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=3.3';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -34,14 +34,14 @@ import {
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js';
+} from './ui.js?v=3.3';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js';
+} from './reactbits.js?v=3.3';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -89,6 +89,9 @@ function navegarPara(aba) {
     const navDashboardBtn = document.getElementById('navDashboardBtn');
     const navFamiliaBtn = document.getElementById('navFamiliaBtn');
     const navAccountBtn = document.getElementById('navAccountBtn');
+    const mobileNavDashboardBtn = document.getElementById('mobileNavDashboardBtn');
+    const mobileNavFamiliaBtn = document.getElementById('mobileNavFamiliaBtn');
+    const mobileNavAccountBtn = document.getElementById('mobileNavAccountBtn');
     const monthSelectorBar = document.getElementById('monthSelectorBar');
     const topbarTitle = document.getElementById('topbarPageTitle');
 
@@ -96,7 +99,7 @@ function navegarPara(aba) {
     familiaView?.classList.add('hidden');
     accountView.classList.add('hidden');
 
-    [navDashboardBtn, navFamiliaBtn, navAccountBtn].forEach(btn => {
+    [navDashboardBtn, navFamiliaBtn, navAccountBtn, mobileNavDashboardBtn, mobileNavFamiliaBtn, mobileNavAccountBtn].forEach(btn => {
         if (!btn) return;
         btn.classList.remove('active');
         btn.removeAttribute('aria-current');
@@ -113,6 +116,8 @@ function navegarPara(aba) {
         ativarView(accountView);
         navAccountBtn.classList.add('active');
         navAccountBtn.setAttribute('aria-current', 'page');
+        mobileNavAccountBtn?.classList.add('active');
+        mobileNavAccountBtn?.setAttribute('aria-current', 'page');
         monthSelectorBar.classList.add('hidden');
         if (topbarTitle) topbarTitle.textContent = 'Minha Conta e Configurações';
         atualizarDadosUsuarioNaTela();
@@ -123,6 +128,8 @@ function navegarPara(aba) {
         ativarView(familiaView);
         navFamiliaBtn.classList.add('active');
         navFamiliaBtn.setAttribute('aria-current', 'page');
+        mobileNavFamiliaBtn?.classList.add('active');
+        mobileNavFamiliaBtn?.setAttribute('aria-current', 'page');
         monthSelectorBar.classList.remove('hidden');
         if (topbarTitle) topbarTitle.textContent = 'Visão Consolidada da Família';
         carregarModuloFamilia();
@@ -131,14 +138,41 @@ function navegarPara(aba) {
         ativarView(dashboardView);
         navDashboardBtn.classList.add('active');
         navDashboardBtn.setAttribute('aria-current', 'page');
+        mobileNavDashboardBtn?.classList.add('active');
+        mobileNavDashboardBtn?.setAttribute('aria-current', 'page');
         monthSelectorBar.classList.remove('hidden');
         if (topbarTitle) topbarTitle.textContent = 'Painel Financeiro';
     }
 }
 
+function abrirSheetAuthMobile(modo = 'login') {
+    mostrarTelaAuth(modo);
+    const authScreen = document.getElementById('authScreen');
+    authScreen?.classList.add('is-mobile-auth-open');
+    if (window.innerWidth <= 1024) {
+        document.body.style.overflow = 'hidden';
+        requestAnimationFrame(() => {
+            const targetInput = modo === 'register'
+                ? document.getElementById('regNome')
+                : document.getElementById('loginEmail');
+            targetInput?.focus();
+        });
+    }
+}
+
+function fecharSheetAuthMobile() {
+    document.getElementById('authScreen')?.classList.remove('is-mobile-auth-open');
+    document.body.style.overflow = '';
+}
+
 function mostrarTelaAuth(modo = 'login', emailVerificacao = '') {
-    document.getElementById('authScreen').classList.remove('hidden');
+    const authScreen = document.getElementById('authScreen');
+    authScreen.classList.remove('hidden');
     document.getElementById('appScreen').classList.add('hidden');
+
+    if (['verify', '2fa', 'forgot', 'reset'].includes(modo)) {
+        authScreen.classList.add('is-mobile-auth-open');
+    }
 
     const tabsWrap = document.getElementById('authTabsWrap');
     const tabLoginBtn = document.getElementById('tabLoginBtn');
@@ -189,6 +223,7 @@ function mostrarTelaAuth(modo = 'login', emailVerificacao = '') {
 }
 
 function mostrarTelaApp() {
+    fecharSheetAuthMobile();
     document.getElementById('authScreen').classList.add('hidden');
     document.getElementById('appScreen').classList.remove('hidden');
     navegarPara('dashboard');
@@ -198,7 +233,9 @@ function mostrarTelaApp() {
 function limparSessao() {
     resetarEstadoSessao();
     document.getElementById('navFamiliaBtn')?.classList.add('hidden');
+    document.getElementById('mobileNavFamiliaBtn')?.classList.add('hidden');
     fecharSidebarMobile();
+    fecharSheetAuthMobile();
     mostrarTelaAuth('login');
 }
 
@@ -413,6 +450,7 @@ async function carregarModuloFamilia() {
         if (navFamiliaBtn) {
             navFamiliaBtn.classList.toggle('hidden', !painel.possuiFamiliaAtiva);
         }
+        document.getElementById('mobileNavFamiliaBtn')?.classList.toggle('hidden', !painel.possuiFamiliaAtiva);
         if (!painel.possuiFamiliaAtiva && state.abaAtiva === 'familia') {
             navegarPara('dashboard');
         }
@@ -900,12 +938,31 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('btnCloseSidebar')?.addEventListener('click', fecharSidebarMobile);
     document.getElementById('sidebarBackdrop')?.addEventListener('click', fecharSidebarMobile);
 
-    // Navegação
+    // Navegação Desktop & Mobile Bottom Bar
     document.getElementById('brandHomeLink')?.addEventListener('click', () => navegarPara('dashboard'));
     document.getElementById('navDashboardBtn')?.addEventListener('click', () => navegarPara('dashboard'));
     document.getElementById('navFamiliaBtn')?.addEventListener('click', () => navegarPara('familia'));
     document.getElementById('navAccountBtn')?.addEventListener('click', () => navegarPara('account'));
+    document.getElementById('mobileNavDashboardBtn')?.addEventListener('click', () => navegarPara('dashboard'));
+    document.getElementById('mobileNavFamiliaBtn')?.addEventListener('click', () => navegarPara('familia'));
+    document.getElementById('mobileNavAccountBtn')?.addEventListener('click', () => navegarPara('account'));
+    document.getElementById('mobileBtnNovaDespesa')?.addEventListener('click', () => {
+        document.getElementById('btnNovaDespesa')?.click();
+    });
     document.getElementById('btnPerfilRapido')?.addEventListener('click', () => navegarPara('account'));
+
+    // Sheet de Login Mobile (Welcome Screen -> Abrir opções de login)
+    document.getElementById('btnAbrirLoginMobile')?.addEventListener('click', () => abrirSheetAuthMobile('login'));
+    document.getElementById('btnAbrirCadastroMobile')?.addEventListener('click', () => abrirSheetAuthMobile('register'));
+    document.getElementById('btnFecharAuthMobile')?.addEventListener('click', fecharSheetAuthMobile);
+    document.getElementById('authSheetBackdrop')?.addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) fecharSheetAuthMobile();
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && document.getElementById('authScreen')?.classList.contains('is-mobile-auth-open')) {
+            fecharSheetAuthMobile();
+        }
+    });
     document.getElementById('btnVoltarPainel')?.addEventListener('click', () => navegarPara('dashboard'));
     document.getElementById('btnIrConfigurarFamilia')?.addEventListener('click', () => navegarPara('account'));
     document.getElementById('btnGerenciarFamilia')?.addEventListener('click', () => navegarPara('account'));
@@ -1600,7 +1657,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         abrirModalAcessivel(modalCookies, chkCookiePreferencia);
     };
 
-    ['btnAbrirCookiesAuth', 'btnAbrirCookiesConta', 'btnAbrirCookiesFooter', 'btnCookiePersonalizar'].forEach(id => {
+    ['btnAbrirCookiesAuth', 'btnAbrirCookiesHero', 'btnAbrirCookiesConta', 'btnAbrirCookiesFooter', 'btnCookiePersonalizar'].forEach(id => {
         document.getElementById(id)?.addEventListener('click', abrirModalCookies);
     });
     document.getElementById('btnFecharCookies')?.addEventListener('click', () => fecharModalAcessivel(modalCookies));
