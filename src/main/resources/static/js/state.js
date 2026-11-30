@@ -80,9 +80,11 @@ export const state = {
     totalPages: 1,
     totalDespesasCount: 0,
     despesas: [],
+    despesasPrevias: [],
     saldos: [],
     resumo: null,
     despesasFamilia: [],
+    despesasFamiliaPrevias: [],
     filtroResponsavelFamilia: 'todos',
     souTitularFamilia: false,
     pending2FaToken: null,
@@ -134,7 +136,10 @@ export function resetarEstadoSessao() {
     state.token = null;
     state.user = null;
     state.subAbaConta = 'conta';
+    state.despesas = [];
+    state.despesasPrevias = [];
     state.despesasFamilia = [];
+    state.despesasFamiliaPrevias = [];
     state.filtroResponsavelFamilia = 'todos';
     state.souTitularFamilia = false;
     state.pending2FaToken = null;

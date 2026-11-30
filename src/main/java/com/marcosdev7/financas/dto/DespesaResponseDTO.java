@@ -14,5 +14,17 @@ public record DespesaResponseDTO(Long id,
                                  LocalDate dataVencimento,
                                  Boolean isFixa,
                                  String categoria,
-                                 Boolean isPaga) {
+                                 Boolean isPaga,
+                                 Boolean isPrevia) {
+
+    public DespesaResponseDTO(Long id,
+                              String descricao,
+                              BigDecimal valor,
+                              Mes mes,
+                              LocalDate dataVencimento,
+                              Boolean isFixa,
+                              String categoria,
+                              Boolean isPaga) {
+        this(id, descricao, valor, mes, dataVencimento, isFixa, categoria, isPaga, false);
+    }
 }

@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=3.5';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=3.5';
+} from './state.js?v=3.6';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=3.6';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -33,17 +33,18 @@ import {
     prenderFocoNoContenedor,
     renderizarAvatarElemento,
     renderizarBadgePagamento,
+    renderizarBadgePrevia,
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js?v=3.5';
+} from './ui.js?v=3.6';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js?v=3.5';
+} from './reactbits.js?v=3.6';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -86,13 +87,21 @@ function atualizarDadosUsuarioNaTela() {
     }
 }
 
+function alternarSubmenuConta(expandir) {
+    const submenu = document.getElementById('navAccountSubmenu');
+    const navAccountBtn = document.getElementById('navAccountBtn');
+    const abrir = expandir !== undefined ? Boolean(expandir) : Boolean(submenu?.classList.contains('hidden'));
+    submenu?.classList.toggle('hidden', !abrir);
+    navAccountBtn?.setAttribute('aria-expanded', String(abrir));
+}
+
 function selecionarSubAbaConta(subAba = 'conta', focarBotao = false) {
     const abasValidas = ['conta', 'dados', 'seguranca', 'familia'];
     const alvo = abasValidas.includes(subAba) ? subAba : 'conta';
     state.subAbaConta = alvo;
 
-    const botoes = document.querySelectorAll('#accountTabsList [role="tab"]');
-    botoes.forEach(btn => {
+    const botoesMobile = document.querySelectorAll('#accountTabsList [role="tab"]');
+    botoesMobile.forEach(btn => {
         const ativa = btn.dataset.accountTab === alvo;
         btn.classList.toggle('active', ativa);
         btn.setAttribute('aria-selected', String(ativa));
@@ -100,11 +109,26 @@ function selecionarSubAbaConta(subAba = 'conta', focarBotao = false) {
         if (ativa && focarBotao) btn.focus();
     });
 
+    const botoesSidebar = document.querySelectorAll('#navAccountSubmenu [data-account-tab]');
+    botoesSidebar.forEach(btn => {
+        const ativa = btn.dataset.accountTab === alvo;
+        btn.classList.toggle('active', ativa);
+        if (ativa) btn.setAttribute('aria-current', 'page');
+        else btn.removeAttribute('aria-current');
+    });
+
     const mapaPaineis = {
         conta: 'accPanelConta',
         dados: 'accPanelDados',
         seguranca: 'accPanelSeguranca',
         familia: 'accPanelFamilia'
+    };
+
+    const titulosSubAba = {
+        conta: 'Minha Conta e Configurações',
+        dados: 'Dados Cadastrais',
+        seguranca: 'Segurança da Conta',
+        familia: 'Configurações da Família'
     };
 
     Object.entries(mapaPaineis).forEach(([chave, idPainel]) => {
@@ -118,6 +142,13 @@ function selecionarSubAbaConta(subAba = 'conta', focarBotao = false) {
             painelEl.classList.add('hidden');
         }
     });
+
+    if (state.abaAtiva === 'account') {
+        const topbarTitle = document.getElementById('topbarPageTitle');
+        const titulo = titulosSubAba[alvo] || 'Minha Conta e Configurações';
+        if (topbarTitle) topbarTitle.textContent = titulo;
+        document.title = `${titulo} | FinancialFamily`;
+    }
 }
 
 function navegarPara(aba, subAbaConta = null) {
@@ -155,19 +186,19 @@ function navegarPara(aba, subAbaConta = null) {
 
     if (aba === 'account') {
         ativarView(accountView);
+        alternarSubmenuConta(true);
         selecionarSubAbaConta(subAbaConta || state.subAbaConta || 'conta');
         navAccountBtn.classList.add('active');
         navAccountBtn.setAttribute('aria-current', 'page');
         mobileNavAccountBtn?.classList.add('active');
         mobileNavAccountBtn?.setAttribute('aria-current', 'page');
         monthSelectorBar.classList.add('hidden');
-        if (topbarTitle) topbarTitle.textContent = 'Minha Conta e Configurações';
-        document.title = 'Minha Conta e Configurações | FinancialFamily';
         atualizarDadosUsuarioNaTela();
         document.getElementById('statTotalDespesas').textContent = String(state.totalDespesasCount || state.despesas.length);
         document.getElementById('statTotalSaldos').textContent = String(state.saldos.length);
         carregarModuloFamilia();
     } else if (aba === 'familia' && navFamiliaBtn && !navFamiliaBtn.classList.contains('hidden')) {
+        alternarSubmenuConta(false);
         ativarView(familiaView);
         navFamiliaBtn.classList.add('active');
         navFamiliaBtn.setAttribute('aria-current', 'page');
@@ -179,6 +210,7 @@ function navegarPara(aba, subAbaConta = null) {
         carregarModuloFamilia();
     } else {
         state.abaAtiva = 'dashboard';
+        alternarSubmenuConta(false);
         ativarView(dashboardView);
         navDashboardBtn.classList.add('active');
         navDashboardBtn.setAttribute('aria-current', 'page');
@@ -366,10 +398,13 @@ async function carregarResumoMes() {
         renderizarStatusPill(document.getElementById('badgeStatusFinanceiro'), resumo.status);
 
         const pctQuitado = brutas > 0 ? Math.min(100, Math.round((pagas / brutas) * 100)) : 0;
+        const previasFixas = Number(resumo.despesasPreviasFixas || 0);
         const elProgressPagas = document.getElementById('progressPagas');
         elProgressPagas.style.width = `${pctQuitado}%`;
         elProgressPagas.parentElement?.setAttribute('aria-valuenow', String(pctQuitado));
-        document.getElementById('kpiProgressoTexto').textContent = `${pctQuitado}% das despesas do mês quitadas`;
+        document.getElementById('kpiProgressoTexto').textContent = previasFixas > 0
+            ? `${pctQuitado}% quitadas • inclui ${formatCurrency(previasFixas)} de prévia fixa (virada dia 1)`
+            : `${pctQuitado}% das despesas do mês quitadas`;
 
         const pctComprometido = receita > 0 ? Math.min(100, Math.round((brutas / receita) * 100)) : (brutas > 0 ? 100 : 0);
         const lblComp = document.getElementById('lblComprometimento');
@@ -416,18 +451,26 @@ async function carregarResumoMes() {
 
 async function carregarDespesas() {
     try {
-        const pageData = await apiFetch(`/despesas?page=${state.page}&size=${state.size}&sort=dataVencimento,asc`);
+        const [pageData, previasData] = await Promise.all([
+            apiFetch(`/despesas?page=${state.page}&size=${state.size}&sort=dataVencimento,asc`),
+            apiFetch(`/despesas/previas?mes=${state.mesAtual}`).catch(() => [])
+        ]);
         state.despesas = pageData?.content || [];
+        state.despesasPrevias = Array.isArray(previasData) ? previasData : [];
         state.totalPages = Math.max(1, pageData?.totalPages || 1);
         state.totalDespesasCount = pageData?.totalElements ?? state.despesas.length;
         renderizarDespesas();
-        const despesasMes = state.despesas.filter(d => (d.mes || '').toLowerCase() === state.mesAtual);
+        const despesasMes = [
+            ...state.despesas.filter(d => (d.mes || '').toLowerCase() === state.mesAtual),
+            ...state.despesasPrevias
+        ];
         renderizarBarrasCategorias(
             document.getElementById('categoryBreakdown'),
             despesasMes,
             `Nenhuma despesa em <strong>${MESES_LABEL[state.mesAtual]}</strong> para exibir por categoria.`
         );
     } catch (err) {
+        state.despesasPrevias = [];
         document.getElementById('tbodyDespesas').innerHTML = `
             <tr><td colspan="7" class="empty-state">Não foi possível carregar as despesas (${escapeHtml(err.message)}).</td></tr>
         `;
@@ -438,11 +481,28 @@ function renderizarDespesas() {
     const tbody = document.getElementById('tbodyDespesas');
     const termo = state.buscaDespesa.trim().toLowerCase();
 
-    const filtradas = state.despesas.filter(d => {
+    const bannerPrevia = document.getElementById('bannerPreviaFixas');
+    const txtBannerPrevia = document.getElementById('txtBannerPreviaFixas');
+    if (bannerPrevia && txtBannerPrevia) {
+        if (state.despesasPrevias.length > 0) {
+            const totalPrevia = state.despesasPrevias.reduce((acc, d) => acc + Number(d.valor || 0), 0);
+            txtBannerPrevia.innerHTML = `<strong>${state.despesasPrevias.length} ${state.despesasPrevias.length === 1 ? 'despesa fixa prevista' : 'despesas fixas previstas'} (${formatCurrency(totalPrevia)})</strong> aguardando a confirmação automática da virada do mês (dia 1º). Já incluídas no cálculo previsto de ${MESES_LABEL[state.mesAtual]}.`;
+            bannerPrevia.classList.remove('hidden');
+        } else {
+            bannerPrevia.classList.add('hidden');
+        }
+    }
+
+    const baseCombinada = state.filtroDespesa === 'pagas'
+        ? state.despesas
+        : [...state.despesas, ...state.despesasPrevias];
+
+    const filtradas = baseCombinada.filter(d => {
+        const isPrevia = Boolean(d.isPrevia);
         const mesItem = (d.mes || '').toLowerCase();
         if (state.filtroDespesa === 'mes' && mesItem !== state.mesAtual) return false;
         if (state.filtroDespesa === 'pendentes' && (mesItem !== state.mesAtual || d.isPaga)) return false;
-        if (state.filtroDespesa === 'pagas' && (mesItem !== state.mesAtual || !d.isPaga)) return false;
+        if (state.filtroDespesa === 'pagas' && (isPrevia || mesItem !== state.mesAtual || !d.isPaga)) return false;
 
         if (termo) {
             const desc = (d.descricao || '').toLowerCase();
@@ -461,13 +521,15 @@ function renderizarDespesas() {
             </tr>
         `;
     } else {
-        tbody.innerHTML = filtradas.map(d => `
-            <tr>
-                <td data-label="Status">${renderizarBadgePagamento(d.isPaga)}</td>
+        tbody.innerHTML = filtradas.map(d => {
+            const isPrevia = Boolean(d.isPrevia);
+            return `
+            <tr class="${isPrevia ? 'row-previa' : ''}">
+                <td data-label="Status">${isPrevia ? renderizarBadgePrevia() : renderizarBadgePagamento(d.isPaga)}</td>
                 <td data-label="Descrição">
                     <div class="desc-cell">
                         <strong>${escapeHtml(d.descricao)}</strong>
-                        <small>${MESES_LABEL[(d.mes || '').toLowerCase()] || d.mes}</small>
+                        <small>${MESES_LABEL[(d.mes || '').toLowerCase()] || d.mes}${isPrevia ? ' &bull; Aguardando virada do mês' : ''}</small>
                     </div>
                 </td>
                 <td data-label="Categoria"><span class="badge badge-cat">${escapeHtml(d.categoria || 'Outros')}</span></td>
@@ -475,17 +537,21 @@ function renderizarDespesas() {
                 <td data-label="Tipo">${d.isFixa ? '<span class="badge badge-fixa">Fixa</span>' : '<span class="income-meta">Variável</span>'}</td>
                 <td data-label="Valor" class="text-right"><strong>${formatCurrency(d.valor)}</strong></td>
                 <td data-label="Ações" class="text-right">
-                    <div class="action-group">
-                        ${d.isPaga
-                            ? `<button type="button" class="btn btn-outline btn-sm" data-action="estornar-despesa" data-id="${d.id}">Estornar</button>`
-                            : `<button type="button" class="btn btn-pay btn-sm" data-action="pagar-despesa" data-id="${d.id}">Pagar</button>`
-                        }
-                        <button type="button" class="btn btn-outline btn-sm" data-action="editar-despesa" data-id="${d.id}">Editar</button>
-                        <button type="button" class="btn btn-danger-ghost btn-sm" data-action="excluir-despesa" data-id="${d.id}">Excluir</button>
-                    </div>
+                    ${isPrevia
+                        ? `<div class="action-group"><button type="button" class="btn btn-outline btn-sm" data-action="ir-mes-atual">Gerenciar no mês atual</button></div>`
+                        : `<div class="action-group">
+                            ${d.isPaga
+                                ? `<button type="button" class="btn btn-outline btn-sm" data-action="estornar-despesa" data-id="${d.id}">Estornar</button>`
+                                : `<button type="button" class="btn btn-pay btn-sm" data-action="pagar-despesa" data-id="${d.id}">Pagar</button>`
+                            }
+                            <button type="button" class="btn btn-outline btn-sm" data-action="editar-despesa" data-id="${d.id}">Editar</button>
+                            <button type="button" class="btn btn-danger-ghost btn-sm" data-action="excluir-despesa" data-id="${d.id}">Excluir</button>
+                        </div>`
+                    }
                 </td>
             </tr>
-        `).join('');
+        `;
+        }).join('');
     }
 
     document.getElementById('infoPaginacao').textContent = `Página ${state.page + 1} de ${state.totalPages}`;
@@ -572,13 +638,16 @@ async function carregarModuloFamilia() {
         const boxConvites = document.getElementById('boxConvitesRecebidos');
         const listaConvites = document.getElementById('listaConvitesRecebidos');
         const badgeTabConvites = document.getElementById('badgeTabFamiliaConvites');
+        const sidebarBadgeConvites = document.getElementById('sidebarBadgeFamiliaConvites');
+        const sidebarSubBadgeConvites = document.getElementById('sidebarSubBadgeConvites');
         const overviewStatusFamilia = document.getElementById('overviewStatusFamilia');
         const pendentes = painel.convitesRecebidosPendentes || [];
 
-        if (badgeTabConvites) {
-            badgeTabConvites.textContent = String(pendentes.length);
-            badgeTabConvites.classList.toggle('hidden', pendentes.length === 0);
-        }
+        [badgeTabConvites, sidebarBadgeConvites, sidebarSubBadgeConvites].forEach(el => {
+            if (!el) return;
+            el.textContent = String(pendentes.length);
+            el.classList.toggle('hidden', pendentes.length === 0);
+        });
         if (overviewStatusFamilia) {
             if (pendentes.length > 0 && !painel.possuiFamiliaAtiva) {
                 overviewStatusFamilia.textContent = `${pendentes.length} convite(s)`;
@@ -713,10 +782,13 @@ async function carregarResumoFamiliaMes() {
         renderizarStatusPill(document.getElementById('badgeFamStatus'), resumo.status);
 
         const pct = brutas > 0 ? Math.min(100, Math.round((pagas / brutas) * 100)) : 0;
+        const previasFam = Number(resumo.despesasPreviasFixasFamiliares || 0);
         const elProgressFamPagas = document.getElementById('progressFamPagas');
         elProgressFamPagas.style.width = `${pct}%`;
         elProgressFamPagas.parentElement?.setAttribute('aria-valuenow', String(pct));
-        document.getElementById('kpiFamProgressoTexto').textContent = `${pct}% quitado pela família`;
+        document.getElementById('kpiFamProgressoTexto').textContent = previasFam > 0
+            ? `${pct}% quitado • inclui ${formatCurrency(previasFam)} em prévia fixa`
+            : `${pct}% quitado pela família`;
         document.getElementById('badgeTotalMembrosFamilia').textContent = `${resumo.totalMembrosAtivos} Membros Ativos`;
     } catch (err) {
         console.error('Erro ao carregar resumo familiar:', err);
@@ -725,8 +797,14 @@ async function carregarResumoFamiliaMes() {
 
 async function carregarDespesasFamiliaMes() {
     try {
-        const lista = await apiFetch(`/familia/despesas?mes=${state.mesAtual}`);
-        state.despesasFamilia = Array.isArray(lista) ? lista : [];
+        const [lista, previas] = await Promise.all([
+            apiFetch(`/familia/despesas?mes=${state.mesAtual}`),
+            apiFetch(`/familia/despesas/previas?mes=${state.mesAtual}`).catch(() => [])
+        ]);
+        const lancadas = Array.isArray(lista) ? lista : [];
+        const previasFam = Array.isArray(previas) ? previas : [];
+        state.despesasFamiliaPrevias = previasFam;
+        state.despesasFamilia = [...lancadas, ...previasFam];
         if (state.filtroResponsavelFamilia !== 'todos') {
             const existe = state.despesasFamilia.some(d => d.responsavelNome === state.filtroResponsavelFamilia);
             if (!existe) state.filtroResponsavelFamilia = 'todos';
@@ -734,6 +812,7 @@ async function carregarDespesasFamiliaMes() {
         renderizarPainelDespesasFamilia();
     } catch (err) {
         state.despesasFamilia = [];
+        state.despesasFamiliaPrevias = [];
         const totalColunas = state.souTitularFamilia ? 8 : 7;
         document.getElementById('tbodyDespesasFamilia').innerHTML = `<tr><td colspan="${totalColunas}" class="empty-state">${escapeHtml(err.message)}</td></tr>`;
         renderizarPainelDespesasFamilia();
@@ -748,6 +827,19 @@ function renderizarPainelDespesasFamilia() {
     const resumoFiltradoEl = document.getElementById('resumoTotalFiltradoFamilia');
     const tbody = document.getElementById('tbodyDespesasFamilia');
     const totalColunas = state.souTitularFamilia ? 8 : 7;
+
+    const bannerFam = document.getElementById('bannerPreviaFamilia');
+    const txtBannerFam = document.getElementById('txtBannerPreviaFamilia');
+    if (bannerFam && txtBannerFam) {
+        const previasFam = state.despesasFamiliaPrevias || [];
+        if (previasFam.length > 0) {
+            const totalPreviaFam = previasFam.reduce((acc, d) => acc + Number(d.valor || 0), 0);
+            txtBannerFam.innerHTML = `<strong>${previasFam.length} ${previasFam.length === 1 ? 'despesa fixa familiar prevista' : 'despesas fixas familiares previstas'} (${formatCurrency(totalPreviaFam)})</strong> aguardando a confirmação automática da virada do mês (dia 1º). Já incluídas no resumo de ${MESES_LABEL[state.mesAtual]}.`;
+            bannerFam.classList.remove('hidden');
+        } else {
+            bannerFam.classList.add('hidden');
+        }
+    }
 
     if (lista.length === 0) {
         totaisEl?.classList.add('hidden');
@@ -813,27 +905,38 @@ function renderizarPainelDespesasFamilia() {
     const somaFiltrada = filtradas.reduce((acc, d) => acc + Number(d.valor || 0), 0);
     if (resumoFiltradoEl) resumoFiltradoEl.textContent = `Total exibido: ${formatCurrency(somaFiltrada)}`;
 
-    tbody.innerHTML = filtradas.map(d => `
-        <tr>
-            <td data-label="Status">${renderizarBadgePagamento(d.isPaga)}</td>
+    tbody.innerHTML = filtradas.map(d => {
+        const isPrevia = Boolean(d.isPrevia);
+        return `
+        <tr class="${isPrevia ? 'row-previa' : ''}">
+            <td data-label="Status">${isPrevia ? renderizarBadgePrevia() : renderizarBadgePagamento(d.isPaga)}</td>
             <td data-label="Responsável"><span class="badge badge-fixa">${escapeHtml(d.responsavelNome)}</span></td>
-            <td data-label="Descrição"><strong>${escapeHtml(d.descricao)}</strong></td>
+            <td data-label="Descrição">
+                <div class="desc-cell">
+                    <strong>${escapeHtml(d.descricao)}</strong>
+                    ${isPrevia ? '<small>Aguardando virada do mês</small>' : ''}
+                </div>
+            </td>
             <td data-label="Categoria"><span class="badge badge-cat">${escapeHtml(d.categoria || 'Outros')}</span></td>
             <td data-label="Vencimento">${escapeHtml(d.dataVencimento || '-')}</td>
             <td data-label="Tipo">${d.isFixa ? '<span class="badge badge-fixa">Fixa</span>' : '<span class="income-meta">Variável</span>'}</td>
             <td data-label="Valor" class="text-right"><strong>${formatCurrency(d.valor)}</strong></td>
             ${state.souTitularFamilia ? `
             <td data-label="Ações" class="text-right">
-                <div class="action-group">
-                    ${d.isPaga
-                        ? `<button type="button" class="btn btn-outline btn-sm" data-action="estornar-despesa-familia" data-id="${d.id}">Estornar</button>`
-                        : `<button type="button" class="btn btn-pay btn-sm" data-action="pagar-despesa-familia" data-id="${d.id}">Pagar</button>`
-                    }
-                </div>
+                ${isPrevia
+                    ? `<span class="income-meta">Aguardando dia 1</span>`
+                    : `<div class="action-group">
+                        ${d.isPaga
+                            ? `<button type="button" class="btn btn-outline btn-sm" data-action="estornar-despesa-familia" data-id="${d.id}">Estornar</button>`
+                            : `<button type="button" class="btn btn-pay btn-sm" data-action="pagar-despesa-familia" data-id="${d.id}">Pagar</button>`
+                        }
+                    </div>`
+                }
             </td>
             ` : ''}
         </tr>
-    `).join('');
+    `;
+    }).join('');
 
     renderizarBarrasCategorias(
         document.getElementById('famCategoryBreakdown'),
@@ -979,10 +1082,24 @@ async function removerMembroFamilia(vinculoId, nome, souTitular) {
     } catch (err) { showToast(err.message, 'error'); }
 }
 
+function irParaMesCalendarioAtual() {
+    const mesSistema = MESES[new Date().getMonth()];
+    state.mesAtual = mesSistema;
+    const selectMesGlobal = document.getElementById('selectMesGlobal');
+    if (selectMesGlobal) selectMesGlobal.value = mesSistema;
+    atualizarTudo();
+}
+
 function registrarAcoesDelegadas() {
+    document.getElementById('btnIrMesAtualPrevia')?.addEventListener('click', irParaMesCalendarioAtual);
+
     document.getElementById('tbodyDespesas')?.addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-action]');
         if (!btn) return;
+        if (btn.dataset.action === 'ir-mes-atual') {
+            irParaMesCalendarioAtual();
+            return;
+        }
         const id = Number(btn.dataset.id);
         if (!Number.isFinite(id)) return;
         switch (btn.dataset.action) {
@@ -1076,7 +1193,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('brandHomeLink')?.addEventListener('click', () => navegarPara('dashboard'));
     document.getElementById('navDashboardBtn')?.addEventListener('click', () => navegarPara('dashboard'));
     document.getElementById('navFamiliaBtn')?.addEventListener('click', () => navegarPara('familia'));
-    document.getElementById('navAccountBtn')?.addEventListener('click', () => navegarPara('account'));
+    document.getElementById('navAccountBtn')?.addEventListener('click', () => {
+        if (state.abaAtiva === 'account') {
+            alternarSubmenuConta();
+        } else {
+            navegarPara('account');
+        }
+    });
+    document.getElementById('navAccountSubmenu')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-account-tab]');
+        if (!btn) return;
+        navegarPara('account', btn.dataset.accountTab);
+    });
     document.getElementById('mobileNavDashboardBtn')?.addEventListener('click', () => navegarPara('dashboard'));
     document.getElementById('mobileNavFamiliaBtn')?.addEventListener('click', () => navegarPara('familia'));
     document.getElementById('mobileNavAccountBtn')?.addEventListener('click', () => navegarPara('account'));

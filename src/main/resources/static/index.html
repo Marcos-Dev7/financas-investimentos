@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=3.5">
-    <link rel="stylesheet" href="/css/layout.css?v=3.5">
-    <link rel="stylesheet" href="/css/components.css?v=3.5">
-    <link rel="stylesheet" href="/css/reactbits.css?v=3.5">
+    <link rel="stylesheet" href="/css/tokens.css?v=3.6">
+    <link rel="stylesheet" href="/css/layout.css?v=3.6">
+    <link rel="stylesheet" href="/css/components.css?v=3.6">
+    <link rel="stylesheet" href="/css/reactbits.css?v=3.6">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -358,13 +358,36 @@
                             <span>Painel Financeiro</span>
                         </button>
                         <button type="button" class="nav-link hidden" id="navFamiliaBtn">
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                             <span>Família</span>
                         </button>
-                        <button type="button" class="nav-link" id="navAccountBtn">
-                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                            <span>Minha Conta</span>
-                        </button>
+                        <div class="nav-group" id="navAccountGroup">
+                            <button type="button" class="nav-link nav-link-parent" id="navAccountBtn" aria-expanded="false" aria-controls="navAccountSubmenu">
+                                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                                <span>Minha Conta</span>
+                                <span class="account-tab-badge hidden" id="sidebarBadgeFamiliaConvites" aria-label="Convites pendentes">0</span>
+                                <svg class="nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><polyline points="6 9 12 15 18 9"/></svg>
+                            </button>
+                            <div class="nav-submenu hidden" id="navAccountSubmenu" role="group" aria-label="Submenus de Minha Conta">
+                                <button type="button" class="nav-sublink active" id="sideSubConta" data-account-tab="conta" aria-current="page">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                                    <span>Visão Geral</span>
+                                </button>
+                                <button type="button" class="nav-sublink" id="sideSubDados" data-account-tab="dados">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                                    <span>Dados Cadastrais</span>
+                                </button>
+                                <button type="button" class="nav-sublink" id="sideSubSeguranca" data-account-tab="seguranca">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                                    <span>Segurança</span>
+                                </button>
+                                <button type="button" class="nav-sublink" id="sideSubFamilia" data-account-tab="familia">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                                    <span>Família</span>
+                                    <span class="account-tab-badge hidden" id="sidebarSubBadgeConvites" aria-label="Convites pendentes">0</span>
+                                </button>
+                            </div>
+                        </div>
                     </nav>
                 </div>
             </div>
@@ -540,6 +563,14 @@
                             </div>
                         </div>
 
+                        <div id="bannerPreviaFixas" class="preview-notice hidden" role="status" aria-live="polite">
+                            <div class="preview-notice-text">
+                                <span class="badge badge-previa">Prévia Automática</span>
+                                <span id="txtBannerPreviaFixas"></span>
+                            </div>
+                            <button type="button" class="btn btn-outline btn-sm" id="btnIrMesAtualPrevia">Gerenciar no mês atual</button>
+                        </div>
+
                         <div class="table-responsive">
                             <table class="data-table" aria-label="Tabela de despesas pessoais">
                                 <thead>
@@ -682,6 +713,13 @@
                         </div>
 
                         <div id="totaisPorMembroFamilia" class="family-member-totals hidden" aria-label="Total de despesas por membro"></div>
+
+                        <div id="bannerPreviaFamilia" class="preview-notice hidden" role="status" aria-live="polite">
+                            <div class="preview-notice-text">
+                                <span class="badge badge-previa">Prévia Automática</span>
+                                <span id="txtBannerPreviaFamilia"></span>
+                            </div>
+                        </div>
 
                         <div class="filters-bar hidden" id="barraFiltroResponsavelFamilia">
                             <div class="filter-tabs" id="filtroResponsavelFamilia" role="group" aria-label="Filtrar despesas familiares por responsável"></div>
@@ -1270,6 +1308,6 @@
 
     <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=3.5"></script>
+    <script type="module" src="/js/main.js?v=3.6"></script>
 </body>
 </html>

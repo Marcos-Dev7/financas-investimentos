@@ -114,6 +114,10 @@ export function renderizarBadgePagamento(isPaga) {
         : `<span class="badge badge-pendente">${ICON_SVG.clock}<span>Pendente</span></span>`;
 }
 
+export function renderizarBadgePrevia() {
+    return `<span class="badge badge-previa">${ICON_SVG.clock}<span>Prévia Fixa</span></span>`;
+}
+
 const SAFE_DATA_IMAGE_RE = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
 export function renderizarAvatarElemento(initialsElId, imgElId, nome, fotoBase64) {

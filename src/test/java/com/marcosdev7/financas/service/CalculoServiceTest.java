@@ -72,4 +72,21 @@ class CalculoServiceTest {
         assertThat(resultado.saldoCaixaAtual()).isEqualByComparingTo("4699.00");
         assertThat(resultado.status()).isEqualTo(Status.DEFICIT);
     }
+
+    @Test
+    @DisplayName("Deve somar prévia de despesas fixas nas despesas brutas previstas e descontar da sobra livre")
+    void deveSomarPreviasFixasNaSobraLivrePrevista() {
+        when(saldoService.somarTotalEntradas(Mes.DEZEMBRO)).thenReturn(new BigDecimal("5000.00"));
+        when(despesaService.somarSaidaMes(Mes.DEZEMBRO)).thenReturn(BigDecimal.ZERO);
+        when(despesaService.somarTotalBruto(Mes.DEZEMBRO)).thenReturn(new BigDecimal("1000.00"));
+        when(despesaService.somarPreviasFixasMes(Mes.DEZEMBRO)).thenReturn(new BigDecimal("2200.00"));
+
+        SobraMesResponseDTO resultado = calculoService.calculaSobraLivreMes(Mes.DEZEMBRO);
+
+        assertThat(resultado.despesasBrutas()).isEqualByComparingTo("3200.00");
+        assertThat(resultado.despesasPreviasFixas()).isEqualByComparingTo("2200.00");
+        assertThat(resultado.saldoDisponivel()).isEqualByComparingTo("1800.00");
+        assertThat(resultado.saldoCaixaAtual()).isEqualByComparingTo("5000.00");
+        assertThat(resultado.status()).isEqualTo(Status.POSITIVO);
+    }
 }

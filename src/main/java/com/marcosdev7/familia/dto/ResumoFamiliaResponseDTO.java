@@ -13,7 +13,8 @@ public record ResumoFamiliaResponseDTO(
         Status status,
         BigDecimal despesasBrutasFamiliares,
         int totalMembrosAtivos,
-        BigDecimal saldoCaixaAtualFamiliar
+        BigDecimal saldoCaixaAtualFamiliar,
+        BigDecimal despesasPreviasFixasFamiliares
 ) {
     public ResumoFamiliaResponseDTO(
             Mes mes,
@@ -22,7 +23,19 @@ public record ResumoFamiliaResponseDTO(
             BigDecimal saldoDisponivelFamiliar,
             Status status,
             BigDecimal despesasBrutasFamiliares,
+            int totalMembrosAtivos,
+            BigDecimal saldoCaixaAtualFamiliar) {
+        this(mes, receitaTotalFamiliar, despesasPagasFamiliares, saldoDisponivelFamiliar, status, despesasBrutasFamiliares, totalMembrosAtivos, saldoCaixaAtualFamiliar, BigDecimal.ZERO);
+    }
+
+    public ResumoFamiliaResponseDTO(
+            Mes mes,
+            BigDecimal receitaTotalFamiliar,
+            BigDecimal despesasPagasFamiliares,
+            BigDecimal saldoDisponivelFamiliar,
+            Status status,
+            BigDecimal despesasBrutasFamiliares,
             int totalMembrosAtivos) {
-        this(mes, receitaTotalFamiliar, despesasPagasFamiliares, saldoDisponivelFamiliar, status, despesasBrutasFamiliares, totalMembrosAtivos, saldoDisponivelFamiliar);
+        this(mes, receitaTotalFamiliar, despesasPagasFamiliares, saldoDisponivelFamiliar, status, despesasBrutasFamiliares, totalMembrosAtivos, saldoDisponivelFamiliar, BigDecimal.ZERO);
     }
 }

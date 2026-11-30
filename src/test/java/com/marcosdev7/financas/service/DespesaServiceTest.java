@@ -320,4 +320,48 @@ class DespesaServiceTest {
             SecurityContextHolder.clearContext();
         }
     }
+
+    @Test
+    @DisplayName("Deve gerar prévia de despesas fixas no próximo mês sem duplicar despesas já cadastradas")
+    void deveGerarPreviaDespesasFixasNoProximoMesSemDuplicar() {
+        Mes mesAtual = Mes.values()[LocalDate.now().getMonthValue() - 1];
+        Mes proximoMes = mesAtual.proximo();
+
+        Despesa fixaPendentePrevia = new Despesa(
+                10L, "Aluguel", mesAtual, LocalDate.of(2026, 11, 5),
+                true, true, new BigDecimal("1800.00"), "Moradia"
+        );
+        Despesa fixaJaLancada = new Despesa(
+                11L, "Internet", mesAtual, LocalDate.of(2026, 11, 10),
+                true, true, new BigDecimal("120.00"), "Moradia"
+        );
+        Despesa variavelAtual = new Despesa(
+                12L, "Presente", mesAtual, LocalDate.of(2026, 11, 18),
+                true, false, new BigDecimal("250.00"), "Lazer"
+        );
+        Despesa jaExistenteNoProximoMes = new Despesa(
+                20L, "  internet ", proximoMes, LocalDate.of(2026, 12, 10),
+                false, true, new BigDecimal("120.00"), "Moradia"
+        );
+
+        when(despesaRepository.findByMesAndUsuarioId(mesAtual, 1L))
+                .thenReturn(List.of(fixaPendentePrevia, fixaJaLancada, variavelAtual));
+        when(despesaRepository.findByMesAndUsuarioId(proximoMes, 1L))
+                .thenReturn(List.of(jaExistenteNoProximoMes));
+
+        List<DespesaResponseDTO> previas = despesaService.listarPreviasMes(proximoMes);
+        BigDecimal totalPrevia = despesaService.somarPreviasFixasMes(proximoMes);
+
+        assertThat(previas).hasSize(1);
+        DespesaResponseDTO item = previas.getFirst();
+        assertThat(item.id()).isNull();
+        assertThat(item.descricao()).isEqualTo("Aluguel");
+        assertThat(item.mes()).isEqualTo(proximoMes);
+        assertThat(item.dataVencimento()).isEqualTo(LocalDate.of(2026, 12, 5));
+        assertThat(item.isFixa()).isTrue();
+        assertThat(item.isPaga()).isFalse();
+        assertThat(item.isPrevia()).isTrue();
+        assertThat(totalPrevia).isEqualByComparingTo("1800.00");
+        assertThat(despesaService.listarPreviasMes(mesAtual)).isEmpty();
+    }
 }

@@ -17,5 +17,20 @@ public record DespesaFamiliaResponseDTO(
         String categoria,
         Boolean isPaga,
         String responsavelNome,
-        boolean pertenceAoUsuarioLogado
-) {}
+        boolean pertenceAoUsuarioLogado,
+        boolean isPrevia
+) {
+    public DespesaFamiliaResponseDTO(
+            Long id,
+            String descricao,
+            BigDecimal valor,
+            Mes mes,
+            LocalDate dataVencimento,
+            Boolean isFixa,
+            String categoria,
+            Boolean isPaga,
+            String responsavelNome,
+            boolean pertenceAoUsuarioLogado) {
+        this(id, descricao, valor, mes, dataVencimento, isFixa, categoria, isPaga, responsavelNome, pertenceAoUsuarioLogado, false);
+    }
+}

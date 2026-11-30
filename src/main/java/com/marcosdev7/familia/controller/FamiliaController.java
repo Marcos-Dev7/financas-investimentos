@@ -72,6 +72,14 @@ public class FamiliaController {
         return ResponseEntity.ok(familiaService.listarDespesasFamilia(mes));
     }
 
+    @Operation(summary = "Lista a prévia de despesas fixas familiares para o próximo mês",
+            description = "Retorna despesas fixas compartilhadas do mês atual aguardando virada do dia 1º no próximo mês.")
+    @GetMapping("/despesas/previas")
+    public ResponseEntity<List<DespesaFamiliaResponseDTO>> listarPreviasFamilia(
+            @RequestParam Mes mes) {
+        return ResponseEntity.ok(familiaService.listarPreviasFamilia(mes));
+    }
+
     @Operation(summary = "Gestor dá baixa (paga) em uma despesa compartilhada da família",
             description = "Permitido exclusivamente para o gestor (criador) da família em despesas compartilhadas por membros ativos.")
     @PatchMapping("/despesas/{despesaId}/pagar")

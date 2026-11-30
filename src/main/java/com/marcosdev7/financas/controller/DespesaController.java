@@ -1,5 +1,6 @@
 package com.marcosdev7.financas.controller;
 
+import com.marcosdev7.financas.domain.Mes;
 import com.marcosdev7.financas.dto.DespesaRequestDTO;
 import com.marcosdev7.financas.dto.DespesaResponseDTO;
 import com.marcosdev7.financas.service.DespesaService;
@@ -14,6 +15,8 @@ import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequiredArgsConstructor
 @Tag(name = "Despesas", description = "Gestão de gastos fixos e variáveis")
@@ -27,6 +30,13 @@ public class DespesaController {
     @GetMapping
     public ResponseEntity<Page<DespesaResponseDTO>> listarDespesas(@ParameterObject @PageableDefault(size = 10, sort = "dataVencimento") Pageable paginacao){
         return ResponseEntity.ok(despesaService.listarDespesas(paginacao));
+    }
+
+    @Operation(summary = "Prévia de despesas fixas para o próximo mês",
+            description = "Retorna despesas fixas do mês atual que aguardam a virada automática do dia 1º para serem consolidadas no mês seguinte.")
+    @GetMapping("/previas")
+    public ResponseEntity<List<DespesaResponseDTO>> listarPreviasMes(@RequestParam Mes mes) {
+        return ResponseEntity.ok(despesaService.listarPreviasMes(mes));
     }
 
     @Operation(summary = "Cadastra uma nova despesa",

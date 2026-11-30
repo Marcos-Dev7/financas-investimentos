@@ -16,8 +16,9 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.util.List;
-import java.util.Set;
+import java.time.LocalDate;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -128,6 +129,59 @@ public class DespesaService {
         } else {
             return resultado;
         }
+    }
+
+    public List<DespesaResponseDTO> listarPreviasMes(Mes mes) {
+        Usuario usuario = exigirUsuarioAutenticado();
+        if (mes == null || mes != obterMesAtualCalendario().proximo()) {
+            return List.of();
+        }
+
+        List<Despesa> fixasMesAnterior = Optional.ofNullable(
+                despesaRepository.findByMesAndUsuarioId(mes.anterior(), usuario.getId())
+        ).orElse(List.of()).stream()
+                .filter(d -> Boolean.TRUE.equals(d.getIsFixa()))
+                .toList();
+
+        if (fixasMesAnterior.isEmpty()) {
+            return List.of();
+        }
+
+        Set<String> descricoesJaLancadas = Optional.ofNullable(
+                despesaRepository.findByMesAndUsuarioId(mes, usuario.getId())
+        ).orElse(List.of()).stream()
+                .map(d -> normalizarChaveDescricao(d.getDescricao()))
+                .collect(Collectors.toSet());
+
+        return fixasMesAnterior.stream()
+                .filter(d -> !descricoesJaLancadas.contains(normalizarChaveDescricao(d.getDescricao())))
+                .map(d -> new DespesaResponseDTO(
+                        null,
+                        d.getDescricao(),
+                        d.getValor(),
+                        mes,
+                        d.getDataVencimento() != null ? d.getDataVencimento().plusMonths(1) : null,
+                        true,
+                        d.getCategoria(),
+                        false,
+                        true
+                ))
+                .toList();
+    }
+
+    public BigDecimal somarPreviasFixasMes(Mes mes) {
+        return listarPreviasMes(mes).stream()
+                .map(DespesaResponseDTO::valor)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    protected Mes obterMesAtualCalendario() {
+        return Mes.values()[LocalDate.now().getMonthValue() - 1];
+    }
+
+    private String normalizarChaveDescricao(String descricao) {
+        return descricao == null ? "" : descricao.trim().toLowerCase(Locale.ROOT);
     }
 
     private Usuario exigirUsuarioAutenticado() {

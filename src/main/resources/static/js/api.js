@@ -1,4 +1,4 @@
-import { API_BASE, state } from './state.js?v=3.5';
+import { API_BASE, state } from './state.js?v=3.6';
 
 let onUnauthorizedCallback = null;
 

@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -18,7 +19,9 @@ public class CalculoService {
     public SobraMesResponseDTO calculaSobraLivreMes(Mes mes) {
         var receitaTotal = saldoService.somarTotalEntradas(mes);
         var despesasPagas = despesaService.somarSaidaMes(mes);
-        var bruto = despesaService.somarTotalBruto(mes);
+        var despesasBrutasLancadas = Optional.ofNullable(despesaService.somarTotalBruto(mes)).orElse(BigDecimal.ZERO);
+        var despesasPreviasFixas = Optional.ofNullable(despesaService.somarPreviasFixasMes(mes)).orElse(BigDecimal.ZERO);
+        var bruto = despesasBrutasLancadas.add(despesasPreviasFixas);
 
         var saldoCaixaAtual = receitaTotal.subtract(despesasPagas);
         var saldoPrevisto = receitaTotal.subtract(bruto);
@@ -32,6 +35,6 @@ public class CalculoService {
             status = Status.POSITIVO;
         }
 
-        return new SobraMesResponseDTO(mes, receitaTotal, despesasPagas, saldoPrevisto, status, bruto, saldoCaixaAtual);
+        return new SobraMesResponseDTO(mes, receitaTotal, despesasPagas, saldoPrevisto, status, bruto, saldoCaixaAtual, despesasPreviasFixas);
     }
 }

@@ -20,8 +20,10 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -299,8 +301,67 @@ public class FamiliaService {
                         Despesa::getDataVencimento,
                         Comparator.nullsLast(Comparator.naturalOrder())
                 ))
-                .map(d -> paraDespesaFamiliaDTO(d, usuario))
+                .map(d -> paraDespesaFamiliaDTO(d, usuario, false))
                 .toList();
+    }
+
+    public List<DespesaFamiliaResponseDTO> listarPreviasFamilia(Mes mes) {
+        Usuario usuario = exigirUsuarioAutenticado();
+        ContextoFamiliaAtiva contexto = exigirContextoFamiliaAtiva(usuario);
+        return montarPreviasFamilia(mes, contexto, usuario);
+    }
+
+    private List<DespesaFamiliaResponseDTO> montarPreviasFamilia(Mes mes, ContextoFamiliaAtiva contexto, Usuario usuarioLogado) {
+        if (mes == null || mes != obterMesAtualCalendario().proximo() || contexto.usuariosComDespesasCompartilhadasIds().isEmpty()) {
+            return List.of();
+        }
+
+        List<Despesa> fixasMesAnterior = Optional.ofNullable(
+                despesaRepository.findByMesAndUsuarioIdIn(mes.anterior(), contexto.usuariosComDespesasCompartilhadasIds())
+        ).orElse(List.of()).stream()
+                .filter(d -> Boolean.TRUE.equals(d.getIsFixa()))
+                .toList();
+
+        if (fixasMesAnterior.isEmpty()) {
+            return List.of();
+        }
+
+        Set<String> chavesExistentes = Optional.ofNullable(
+                despesaRepository.findByMesAndUsuarioIdIn(mes, contexto.usuariosComDespesasCompartilhadasIds())
+        ).orElse(List.of()).stream()
+                .map(this::chaveUsuarioDescricao)
+                .collect(Collectors.toSet());
+
+        return fixasMesAnterior.stream()
+                .filter(d -> !chavesExistentes.contains(chaveUsuarioDescricao(d)))
+                .sorted(Comparator.comparing(
+                        Despesa::getDataVencimento,
+                        Comparator.nullsLast(Comparator.naturalOrder())
+                ))
+                .map(d -> new DespesaFamiliaResponseDTO(
+                        null,
+                        d.getDescricao(),
+                        d.getValor(),
+                        mes,
+                        d.getDataVencimento() != null ? d.getDataVencimento().plusMonths(1) : null,
+                        true,
+                        d.getCategoria(),
+                        false,
+                        d.getUsuario() != null ? d.getUsuario().getNome() : "Família",
+                        d.getUsuario() != null && d.getUsuario().getId().equals(usuarioLogado.getId()),
+                        true
+                ))
+                .toList();
+    }
+
+    private String chaveUsuarioDescricao(Despesa d) {
+        Long uid = d.getUsuario() != null ? d.getUsuario().getId() : 0L;
+        String desc = d.getDescricao() == null ? "" : d.getDescricao().trim().toLowerCase(Locale.ROOT);
+        return uid + "::" + desc;
+    }
+
+    protected Mes obterMesAtualCalendario() {
+        return Mes.values()[LocalDate.now().getMonthValue() - 1];
     }
 
     @Transactional
@@ -309,7 +370,7 @@ public class FamiliaService {
         Despesa despesa = exigirDespesaGerenciavelPeloGestor(despesaId, gestor);
         despesa.pagar();
         Despesa salva = despesaRepository.save(despesa);
-        return paraDespesaFamiliaDTO(salva, gestor);
+        return paraDespesaFamiliaDTO(salva, gestor, false);
     }
 
     @Transactional
@@ -318,7 +379,7 @@ public class FamiliaService {
         Despesa despesa = exigirDespesaGerenciavelPeloGestor(despesaId, gestor);
         despesa.estornar();
         Despesa salva = despesaRepository.save(despesa);
-        return paraDespesaFamiliaDTO(salva, gestor);
+        return paraDespesaFamiliaDTO(salva, gestor, false);
     }
 
     private Despesa exigirDespesaGerenciavelPeloGestor(Long despesaId, Usuario gestor) {
@@ -345,7 +406,7 @@ public class FamiliaService {
         return despesa;
     }
 
-    private DespesaFamiliaResponseDTO paraDespesaFamiliaDTO(Despesa d, Usuario usuarioLogado) {
+    private DespesaFamiliaResponseDTO paraDespesaFamiliaDTO(Despesa d, Usuario usuarioLogado, boolean isPrevia) {
         return new DespesaFamiliaResponseDTO(
                 d.getId(),
                 d.getDescricao(),
@@ -356,7 +417,8 @@ public class FamiliaService {
                 d.getCategoria(),
                 d.getIsPaga(),
                 d.getUsuario() != null ? d.getUsuario().getNome() : "Família",
-                d.getUsuario() != null && d.getUsuario().getId().equals(usuarioLogado.getId())
+                d.getUsuario() != null && d.getUsuario().getId().equals(usuarioLogado.getId()),
+                isPrevia
         );
     }
 
@@ -374,11 +436,18 @@ public class FamiliaService {
 
         List<Despesa> despesasMes = contexto.usuariosComDespesasCompartilhadasIds().isEmpty()
                 ? List.of()
-                : despesaRepository.findByMesAndUsuarioIdIn(mes, contexto.usuariosComDespesasCompartilhadasIds());
+                : Optional.ofNullable(despesaRepository.findByMesAndUsuarioIdIn(mes, contexto.usuariosComDespesasCompartilhadasIds())).orElse(List.of());
 
-        BigDecimal despesasBrutas = despesasMes.stream()
+        BigDecimal despesasBrutasLancadas = despesasMes.stream()
                 .map(Despesa::getValor)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal despesasPreviasFixas = montarPreviasFamilia(mes, contexto, usuario).stream()
+                .map(DespesaFamiliaResponseDTO::valor)
+                .filter(Objects::nonNull)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal despesasBrutas = despesasBrutasLancadas.add(despesasPreviasFixas);
 
         BigDecimal despesasPagas = despesasMes.stream()
                 .filter(d -> Boolean.TRUE.equals(d.getIsPaga()))
@@ -405,7 +474,8 @@ public class FamiliaService {
                 status,
                 despesasBrutas,
                 contexto.todosUsuariosIds().size(),
-                saldoCaixaAtual
+                saldoCaixaAtual,
+                despesasPreviasFixas
         );
     }
 
