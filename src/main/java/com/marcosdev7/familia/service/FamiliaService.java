@@ -311,47 +311,117 @@ public class FamiliaService {
         return montarPreviasFamilia(mes, contexto, usuario);
     }
 
-    private List<DespesaFamiliaResponseDTO> montarPreviasFamilia(Mes mes, ContextoFamiliaAtiva contexto, Usuario usuarioLogado) {
-        if (mes == null || mes != obterMesAtualCalendario().proximo() || contexto.usuariosComDespesasCompartilhadasIds().isEmpty()) {
+    private static final int MAX_MESES_PREVIA = 6;
+
+    private record ItemPreviaFamilia(
+            String descricao,
+            BigDecimal valor,
+            LocalDate dataVencimento,
+            String categoria,
+            String responsavelNome,
+            boolean pertenceAoUsuarioLogado,
+            Mes mesOrigem
+    ) {}
+
+    private List<DespesaFamiliaResponseDTO> montarPreviasFamilia(Mes mesAlvo, ContextoFamiliaAtiva contexto, Usuario usuarioLogado) {
+        if (mesAlvo == null || contexto.usuariosComDespesasCompartilhadasIds().isEmpty()) {
             return List.of();
         }
 
-        List<Despesa> fixasMesAnterior = Optional.ofNullable(
-                despesaRepository.findByMesAndUsuarioIdIn(mes.anterior(), contexto.usuariosComDespesasCompartilhadasIds())
-        ).orElse(List.of()).stream()
-                .filter(d -> Boolean.TRUE.equals(d.getIsFixa()))
-                .toList();
-
-        if (fixasMesAnterior.isEmpty()) {
+        Mes mesAtual = obterMesAtualCalendario();
+        int distancia = (mesAlvo.ordinal() - mesAtual.ordinal() + 12) % 12;
+        if (distancia < 1 || distancia > MAX_MESES_PREVIA) {
             return List.of();
         }
 
-        Set<String> chavesExistentes = Optional.ofNullable(
-                despesaRepository.findByMesAndUsuarioIdIn(mes, contexto.usuariosComDespesasCompartilhadasIds())
-        ).orElse(List.of()).stream()
-                .map(this::chaveUsuarioDescricao)
-                .collect(Collectors.toSet());
+        Map<String, ItemPreviaFamilia> fixasAtivas = new LinkedHashMap<>();
+        List<Despesa> iniciais = Optional.ofNullable(
+                despesaRepository.findByMesAndUsuarioIdIn(mesAtual, contexto.usuariosComDespesasCompartilhadasIds())
+        ).orElse(List.of());
+        for (Despesa d : iniciais) {
+            if (Boolean.TRUE.equals(d.getIsFixa())) {
+                fixasAtivas.put(chaveUsuarioDescricao(d), criarItemPreviaFamilia(d, usuarioLogado, mesAtual));
+            }
+        }
 
-        return fixasMesAnterior.stream()
-                .filter(d -> !chavesExistentes.contains(chaveUsuarioDescricao(d)))
-                .sorted(Comparator.comparing(
-                        Despesa::getDataVencimento,
-                        Comparator.nullsLast(Comparator.naturalOrder())
-                ))
-                .map(d -> new DespesaFamiliaResponseDTO(
-                        null,
-                        d.getDescricao(),
-                        d.getValor(),
-                        mes,
-                        d.getDataVencimento() != null ? d.getDataVencimento().plusMonths(1) : null,
-                        true,
-                        d.getCategoria(),
-                        false,
-                        d.getUsuario() != null ? d.getUsuario().getNome() : "Família",
-                        d.getUsuario() != null && d.getUsuario().getId().equals(usuarioLogado.getId()),
-                        true
-                ))
-                .toList();
+        Mes cursor = mesAtual;
+        for (int passo = 1; passo <= distancia; passo++) {
+            cursor = cursor.proximo();
+            List<Despesa> reaisNoPasso = Optional.ofNullable(
+                    despesaRepository.findByMesAndUsuarioIdIn(cursor, contexto.usuariosComDespesasCompartilhadasIds())
+            ).orElse(List.of());
+
+            Set<String> chavesReais = reaisNoPasso.stream()
+                    .map(this::chaveUsuarioDescricao)
+                    .collect(Collectors.toSet());
+
+            if (passo == distancia) {
+                Mes mesFinal = cursor;
+                return fixasAtivas.entrySet().stream()
+                        .filter(e -> !chavesReais.contains(e.getKey()))
+                        .map(e -> {
+                            ItemPreviaFamilia item = e.getValue();
+                            return new DespesaFamiliaResponseDTO(
+                                    null,
+                                    item.descricao(),
+                                    item.valor(),
+                                    mesFinal,
+                                    item.dataVencimento() != null ? item.dataVencimento().plusMonths(1) : null,
+                                    true,
+                                    item.categoria(),
+                                    false,
+                                    item.responsavelNome(),
+                                    item.pertenceAoUsuarioLogado(),
+                                    true,
+                                    item.mesOrigem()
+                            );
+                        })
+                        .sorted(Comparator.comparing(
+                                DespesaFamiliaResponseDTO::dataVencimento,
+                                Comparator.nullsLast(Comparator.naturalOrder())
+                        ))
+                        .toList();
+            }
+
+            Map<String, ItemPreviaFamilia> proximoEstado = new LinkedHashMap<>();
+            for (Map.Entry<String, ItemPreviaFamilia> entry : fixasAtivas.entrySet()) {
+                ItemPreviaFamilia item = entry.getValue();
+                LocalDate proxData = item.dataVencimento() != null ? item.dataVencimento().plusMonths(1) : null;
+                proximoEstado.put(entry.getKey(), new ItemPreviaFamilia(
+                        item.descricao(),
+                        item.valor(),
+                        proxData,
+                        item.categoria(),
+                        item.responsavelNome(),
+                        item.pertenceAoUsuarioLogado(),
+                        item.mesOrigem()
+                ));
+            }
+
+            for (Despesa real : reaisNoPasso) {
+                String chave = chaveUsuarioDescricao(real);
+                if (Boolean.TRUE.equals(real.getIsFixa())) {
+                    proximoEstado.put(chave, criarItemPreviaFamilia(real, usuarioLogado, cursor));
+                } else {
+                    proximoEstado.remove(chave);
+                }
+            }
+            fixasAtivas = proximoEstado;
+        }
+
+        return List.of();
+    }
+
+    private ItemPreviaFamilia criarItemPreviaFamilia(Despesa d, Usuario usuarioLogado, Mes mesOrigem) {
+        return new ItemPreviaFamilia(
+                d.getDescricao(),
+                d.getValor(),
+                d.getDataVencimento(),
+                d.getCategoria(),
+                d.getUsuario() != null ? d.getUsuario().getNome() : "Família",
+                d.getUsuario() != null && d.getUsuario().getId().equals(usuarioLogado.getId()),
+                mesOrigem
+        );
     }
 
     private String chaveUsuarioDescricao(Despesa d) {

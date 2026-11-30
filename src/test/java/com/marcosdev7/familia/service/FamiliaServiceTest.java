@@ -345,4 +345,44 @@ class FamiliaServiceTest {
                 .hasMessageContaining("Verifique seu e-mail");
         verifyNoInteractions(membroFamiliaRepository);
     }
+
+    @Test
+    @DisplayName("Deve projetar despesas fixas familiares em cadeia para 2 meses à frente e somar no resumo familiar")
+    void deveProjetarDespesasFixasFamiliaresParaDoisMesesAFrente() {
+        autenticarComo(titular);
+        MembroFamilia vinculo = new MembroFamilia(
+                10L, titular, conjuge, "ana@email.com", "tok",
+                LocalDateTime.now().plusHours(24), StatusFamilia.ACEITO,
+                true, true, true, true, LocalDateTime.now()
+        );
+        when(membroFamiliaRepository.findByTitularIdOrderByDataCriacaoDesc(1L)).thenReturn(List.of(vinculo));
+
+        Mes mesAtual = Mes.values()[LocalDate.now().getMonthValue() - 1];
+        Mes mesMais1 = mesAtual.proximo();
+        Mes mesMais2 = mesMais1.proximo();
+
+        Despesa fixaConjugeMesMais1 = new Despesa(
+                70L, "Plano de Saúde", mesMais1, LocalDate.of(2026, 12, 20),
+                false, true, new BigDecimal("650.00"), "Saúde"
+        );
+        fixaConjugeMesMais1.setUsuario(conjuge);
+
+        when(despesaRepository.findByMesAndUsuarioIdIn(mesAtual, Set.of(1L, 2L))).thenReturn(List.of());
+        when(despesaRepository.findByMesAndUsuarioIdIn(mesMais1, Set.of(1L, 2L))).thenReturn(List.of(fixaConjugeMesMais1));
+        when(despesaRepository.findByMesAndUsuarioIdIn(mesMais2, Set.of(1L, 2L))).thenReturn(List.of());
+        when(saldoRepository.findByMesAndUsuarioIdIn(mesMais2, Set.of(1L, 2L))).thenReturn(List.of(
+                new Saldo(1L, "Salário", new BigDecimal("3000.00"), mesMais2, 2027)
+        ));
+
+        List<DespesaFamiliaResponseDTO> previasFam = familiaService.listarPreviasFamilia(mesMais2);
+        ResumoFamiliaResponseDTO resumoFam = familiaService.calcularResumoFamilia(mesMais2);
+
+        assertThat(previasFam).hasSize(1);
+        assertThat(previasFam.getFirst().descricao()).isEqualTo("Plano de Saúde");
+        assertThat(previasFam.getFirst().isPrevia()).isTrue();
+        assertThat(previasFam.getFirst().mesOrigem()).isEqualTo(mesMais1);
+        assertThat(resumoFam.despesasBrutasFamiliares()).isEqualByComparingTo("650.00");
+        assertThat(resumoFam.despesasPreviasFixasFamiliares()).isEqualByComparingTo("650.00");
+        assertThat(resumoFam.saldoDisponivelFamiliar()).isEqualByComparingTo("2350.00");
+    }
 }

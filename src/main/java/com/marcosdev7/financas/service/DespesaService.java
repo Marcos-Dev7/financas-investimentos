@@ -131,42 +131,96 @@ public class DespesaService {
         }
     }
 
-    public List<DespesaResponseDTO> listarPreviasMes(Mes mes) {
+    private static final int MAX_MESES_PREVIA = 6;
+
+    private record ItemPreviaFixa(
+            String descricao,
+            BigDecimal valor,
+            LocalDate dataVencimento,
+            String categoria,
+            Mes mesOrigem
+    ) {}
+
+    public List<DespesaResponseDTO> listarPreviasMes(Mes mesAlvo) {
         Usuario usuario = exigirUsuarioAutenticado();
-        if (mes == null || mes != obterMesAtualCalendario().proximo()) {
+        if (mesAlvo == null) {
             return List.of();
         }
 
-        List<Despesa> fixasMesAnterior = Optional.ofNullable(
-                despesaRepository.findByMesAndUsuarioId(mes.anterior(), usuario.getId())
-        ).orElse(List.of()).stream()
-                .filter(d -> Boolean.TRUE.equals(d.getIsFixa()))
-                .toList();
-
-        if (fixasMesAnterior.isEmpty()) {
+        Mes mesAtual = obterMesAtualCalendario();
+        int distancia = (mesAlvo.ordinal() - mesAtual.ordinal() + 12) % 12;
+        if (distancia < 1 || distancia > MAX_MESES_PREVIA) {
             return List.of();
         }
 
-        Set<String> descricoesJaLancadas = Optional.ofNullable(
-                despesaRepository.findByMesAndUsuarioId(mes, usuario.getId())
-        ).orElse(List.of()).stream()
-                .map(d -> normalizarChaveDescricao(d.getDescricao()))
-                .collect(Collectors.toSet());
+        Map<String, ItemPreviaFixa> fixasAtivas = new LinkedHashMap<>();
+        List<Despesa> iniciais = Optional.ofNullable(
+                despesaRepository.findByMesAndUsuarioId(mesAtual, usuario.getId())
+        ).orElse(List.of());
+        for (Despesa d : iniciais) {
+            if (Boolean.TRUE.equals(d.getIsFixa())) {
+                fixasAtivas.put(normalizarChaveDescricao(d.getDescricao()), new ItemPreviaFixa(
+                        d.getDescricao(), d.getValor(), d.getDataVencimento(), d.getCategoria(), mesAtual
+                ));
+            }
+        }
 
-        return fixasMesAnterior.stream()
-                .filter(d -> !descricoesJaLancadas.contains(normalizarChaveDescricao(d.getDescricao())))
-                .map(d -> new DespesaResponseDTO(
-                        null,
-                        d.getDescricao(),
-                        d.getValor(),
-                        mes,
-                        d.getDataVencimento() != null ? d.getDataVencimento().plusMonths(1) : null,
-                        true,
-                        d.getCategoria(),
-                        false,
-                        true
-                ))
-                .toList();
+        Mes cursor = mesAtual;
+        for (int passo = 1; passo <= distancia; passo++) {
+            cursor = cursor.proximo();
+            List<Despesa> reaisNoPasso = Optional.ofNullable(
+                    despesaRepository.findByMesAndUsuarioId(cursor, usuario.getId())
+            ).orElse(List.of());
+
+            Set<String> chavesReais = reaisNoPasso.stream()
+                    .map(d -> normalizarChaveDescricao(d.getDescricao()))
+                    .collect(Collectors.toSet());
+
+            if (passo == distancia) {
+                Mes mesFinal = cursor;
+                return fixasAtivas.entrySet().stream()
+                        .filter(e -> !chavesReais.contains(e.getKey()))
+                        .map(e -> {
+                            ItemPreviaFixa item = e.getValue();
+                            return new DespesaResponseDTO(
+                                    null,
+                                    item.descricao(),
+                                    item.valor(),
+                                    mesFinal,
+                                    item.dataVencimento() != null ? item.dataVencimento().plusMonths(1) : null,
+                                    true,
+                                    item.categoria(),
+                                    false,
+                                    true,
+                                    item.mesOrigem()
+                            );
+                        })
+                        .toList();
+            }
+
+            Map<String, ItemPreviaFixa> proximoEstado = new LinkedHashMap<>();
+            for (Map.Entry<String, ItemPreviaFixa> entry : fixasAtivas.entrySet()) {
+                ItemPreviaFixa item = entry.getValue();
+                LocalDate proxData = item.dataVencimento() != null ? item.dataVencimento().plusMonths(1) : null;
+                proximoEstado.put(entry.getKey(), new ItemPreviaFixa(
+                        item.descricao(), item.valor(), proxData, item.categoria(), item.mesOrigem()
+                ));
+            }
+
+            for (Despesa real : reaisNoPasso) {
+                String chave = normalizarChaveDescricao(real.getDescricao());
+                if (Boolean.TRUE.equals(real.getIsFixa())) {
+                    proximoEstado.put(chave, new ItemPreviaFixa(
+                            real.getDescricao(), real.getValor(), real.getDataVencimento(), real.getCategoria(), cursor
+                    ));
+                } else {
+                    proximoEstado.remove(chave);
+                }
+            }
+            fixasAtivas = proximoEstado;
+        }
+
+        return List.of();
     }
 
     public BigDecimal somarPreviasFixasMes(Mes mes) {

@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=3.6';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=3.6';
+} from './state.js?v=3.7';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=3.7';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -37,14 +37,14 @@ import {
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js?v=3.6';
+} from './ui.js?v=3.7';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js?v=3.6';
+} from './reactbits.js?v=3.7';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -483,9 +483,15 @@ function renderizarDespesas() {
 
     const bannerPrevia = document.getElementById('bannerPreviaFixas');
     const txtBannerPrevia = document.getElementById('txtBannerPreviaFixas');
+    const btnBannerOrigem = document.getElementById('btnIrMesAtualPrevia');
     if (bannerPrevia && txtBannerPrevia) {
         if (state.despesasPrevias.length > 0) {
             const totalPrevia = state.despesasPrevias.reduce((acc, d) => acc + Number(d.valor || 0), 0);
+            const primeiraOrigem = (state.despesasPrevias[0]?.mesOrigem || MESES[new Date().getMonth()]).toLowerCase();
+            if (btnBannerOrigem) {
+                btnBannerOrigem.dataset.mes = primeiraOrigem;
+                btnBannerOrigem.textContent = `Gerenciar em ${MESES_LABEL[primeiraOrigem] || 'origem'}`;
+            }
             txtBannerPrevia.innerHTML = `<strong>${state.despesasPrevias.length} ${state.despesasPrevias.length === 1 ? 'despesa fixa prevista' : 'despesas fixas previstas'} (${formatCurrency(totalPrevia)})</strong> aguardando a confirmação automática da virada do mês (dia 1º). Já incluídas no cálculo previsto de ${MESES_LABEL[state.mesAtual]}.`;
             bannerPrevia.classList.remove('hidden');
         } else {
@@ -523,13 +529,15 @@ function renderizarDespesas() {
     } else {
         tbody.innerHTML = filtradas.map(d => {
             const isPrevia = Boolean(d.isPrevia);
+            const origemKey = (d.mesOrigem || MESES[new Date().getMonth()]).toLowerCase();
+            const origemLabel = MESES_LABEL[origemKey] || origemKey;
             return `
             <tr class="${isPrevia ? 'row-previa' : ''}">
                 <td data-label="Status">${isPrevia ? renderizarBadgePrevia() : renderizarBadgePagamento(d.isPaga)}</td>
                 <td data-label="Descrição">
                     <div class="desc-cell">
                         <strong>${escapeHtml(d.descricao)}</strong>
-                        <small>${MESES_LABEL[(d.mes || '').toLowerCase()] || d.mes}${isPrevia ? ' &bull; Aguardando virada do mês' : ''}</small>
+                        <small>${MESES_LABEL[(d.mes || '').toLowerCase()] || d.mes}${isPrevia ? ` &bull; Prévia de ${escapeHtml(origemLabel)} (aguardando dia 1º)` : ''}</small>
                     </div>
                 </td>
                 <td data-label="Categoria"><span class="badge badge-cat">${escapeHtml(d.categoria || 'Outros')}</span></td>
@@ -538,7 +546,7 @@ function renderizarDespesas() {
                 <td data-label="Valor" class="text-right"><strong>${formatCurrency(d.valor)}</strong></td>
                 <td data-label="Ações" class="text-right">
                     ${isPrevia
-                        ? `<div class="action-group"><button type="button" class="btn btn-outline btn-sm" data-action="ir-mes-atual">Gerenciar no mês atual</button></div>`
+                        ? `<div class="action-group"><button type="button" class="btn btn-outline btn-sm" data-action="ir-mes-origem" data-mes="${escapeHtml(origemKey)}">Gerenciar em ${escapeHtml(origemLabel)}</button></div>`
                         : `<div class="action-group">
                             ${d.isPaga
                                 ? `<button type="button" class="btn btn-outline btn-sm" data-action="estornar-despesa" data-id="${d.id}">Estornar</button>`
@@ -907,6 +915,7 @@ function renderizarPainelDespesasFamilia() {
 
     tbody.innerHTML = filtradas.map(d => {
         const isPrevia = Boolean(d.isPrevia);
+        const origemFam = d.mesOrigem ? (MESES_LABEL[d.mesOrigem.toLowerCase()] || d.mesOrigem) : '';
         return `
         <tr class="${isPrevia ? 'row-previa' : ''}">
             <td data-label="Status">${isPrevia ? renderizarBadgePrevia() : renderizarBadgePagamento(d.isPaga)}</td>
@@ -914,7 +923,7 @@ function renderizarPainelDespesasFamilia() {
             <td data-label="Descrição">
                 <div class="desc-cell">
                     <strong>${escapeHtml(d.descricao)}</strong>
-                    ${isPrevia ? '<small>Aguardando virada do mês</small>' : ''}
+                    ${isPrevia ? `<small>Prévia${origemFam ? ` de ${escapeHtml(origemFam)}` : ''} &bull; Aguardando virada do mês</small>` : ''}
                 </div>
             </td>
             <td data-label="Categoria"><span class="badge badge-cat">${escapeHtml(d.categoria || 'Outros')}</span></td>
@@ -1082,22 +1091,24 @@ async function removerMembroFamilia(vinculoId, nome, souTitular) {
     } catch (err) { showToast(err.message, 'error'); }
 }
 
-function irParaMesCalendarioAtual() {
-    const mesSistema = MESES[new Date().getMonth()];
-    state.mesAtual = mesSistema;
+function irParaMesSelecionado(mesAlvo) {
+    const mesDestino = MESES.includes(mesAlvo) ? mesAlvo : MESES[new Date().getMonth()];
+    state.mesAtual = mesDestino;
     const selectMesGlobal = document.getElementById('selectMesGlobal');
-    if (selectMesGlobal) selectMesGlobal.value = mesSistema;
+    if (selectMesGlobal) selectMesGlobal.value = mesDestino;
     atualizarTudo();
 }
 
 function registrarAcoesDelegadas() {
-    document.getElementById('btnIrMesAtualPrevia')?.addEventListener('click', irParaMesCalendarioAtual);
+    document.getElementById('btnIrMesAtualPrevia')?.addEventListener('click', (e) => {
+        irParaMesSelecionado(e.currentTarget.dataset.mes);
+    });
 
     document.getElementById('tbodyDespesas')?.addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-action]');
         if (!btn) return;
-        if (btn.dataset.action === 'ir-mes-atual') {
-            irParaMesCalendarioAtual();
+        if (btn.dataset.action === 'ir-mes-origem' || btn.dataset.action === 'ir-mes-atual') {
+            irParaMesSelecionado(btn.dataset.mes);
             return;
         }
         const id = Number(btn.dataset.id);

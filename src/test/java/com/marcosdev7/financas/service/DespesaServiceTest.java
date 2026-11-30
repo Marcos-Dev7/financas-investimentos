@@ -364,4 +364,53 @@ class DespesaServiceTest {
         assertThat(totalPrevia).isEqualByComparingTo("1800.00");
         assertThat(despesaService.listarPreviasMes(mesAtual)).isEmpty();
     }
+
+    @Test
+    @DisplayName("Deve projetar em cadeia para 2 meses à frente (ex.: Dezembro -> Janeiro) respeitando adições, reajustes e remoção de fixas")
+    void deveProjetarEmCadeiaParaDoisMesesAFrente() {
+        Mes mesAtual = Mes.values()[LocalDate.now().getMonthValue() - 1];
+        Mes mesMais1 = mesAtual.proximo();
+        Mes mesMais2 = mesMais1.proximo();
+        Mes mesPassado = mesAtual.anterior();
+
+        Despesa internetAtual = new Despesa(
+                10L, "Internet", mesAtual, LocalDate.of(2026, 11, 10),
+                true, true, new BigDecimal("120.00"), "Moradia"
+        );
+        Despesa streamingCancelado = new Despesa(
+                11L, "Streaming", mesAtual, LocalDate.of(2026, 11, 15),
+                true, true, new BigDecimal("45.00"), "Lazer"
+        );
+
+        // No mês +1: usuário reajustou Internet para não-fixa? Não: criou Aluguel fixo em Dezembro e desmarcou Streaming como não fixa
+        Despesa aluguelDezembro = new Despesa(
+                20L, "Aluguel", mesMais1, LocalDate.of(2026, 12, 5),
+                false, true, new BigDecimal("2100.00"), "Moradia"
+        );
+        Despesa streamingUltimaParcela = new Despesa(
+                21L, "Streaming", mesMais1, LocalDate.of(2026, 12, 15),
+                false, false, new BigDecimal("45.00"), "Lazer"
+        );
+
+        when(despesaRepository.findByMesAndUsuarioId(mesAtual, 1L))
+                .thenReturn(List.of(internetAtual, streamingCancelado));
+        when(despesaRepository.findByMesAndUsuarioId(mesMais1, 1L))
+                .thenReturn(List.of(aluguelDezembro, streamingUltimaParcela));
+        when(despesaRepository.findByMesAndUsuarioId(mesMais2, 1L))
+                .thenReturn(List.of());
+
+        List<DespesaResponseDTO> previasJan = despesaService.listarPreviasMes(mesMais2);
+
+        assertThat(previasJan).hasSize(2);
+        assertThat(previasJan).extracting(DespesaResponseDTO::descricao)
+                .containsExactly("Internet", "Aluguel");
+        assertThat(previasJan.get(0).mesOrigem()).isEqualTo(mesAtual);
+        assertThat(previasJan.get(0).dataVencimento()).isEqualTo(LocalDate.of(2027, 1, 10));
+        assertThat(previasJan.get(1).mesOrigem()).isEqualTo(mesMais1);
+        assertThat(previasJan.get(1).dataVencimento()).isEqualTo(LocalDate.of(2027, 1, 5));
+        assertThat(despesaService.somarPreviasFixasMes(mesMais2)).isEqualByComparingTo("2220.00");
+
+        // Mês passado não deve gerar prévia
+        assertThat(despesaService.listarPreviasMes(mesPassado)).isEmpty();
+    }
 }

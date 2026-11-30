@@ -18,7 +18,8 @@ public record DespesaFamiliaResponseDTO(
         Boolean isPaga,
         String responsavelNome,
         boolean pertenceAoUsuarioLogado,
-        boolean isPrevia
+        boolean isPrevia,
+        Mes mesOrigem
 ) {
     public DespesaFamiliaResponseDTO(
             Long id,
@@ -31,6 +32,21 @@ public record DespesaFamiliaResponseDTO(
             Boolean isPaga,
             String responsavelNome,
             boolean pertenceAoUsuarioLogado) {
-        this(id, descricao, valor, mes, dataVencimento, isFixa, categoria, isPaga, responsavelNome, pertenceAoUsuarioLogado, false);
+        this(id, descricao, valor, mes, dataVencimento, isFixa, categoria, isPaga, responsavelNome, pertenceAoUsuarioLogado, false, null);
+    }
+
+    public DespesaFamiliaResponseDTO(
+            Long id,
+            String descricao,
+            BigDecimal valor,
+            Mes mes,
+            LocalDate dataVencimento,
+            Boolean isFixa,
+            String categoria,
+            Boolean isPaga,
+            String responsavelNome,
+            boolean pertenceAoUsuarioLogado,
+            boolean isPrevia) {
+        this(id, descricao, valor, mes, dataVencimento, isFixa, categoria, isPaga, responsavelNome, pertenceAoUsuarioLogado, isPrevia, null);
     }
 }
