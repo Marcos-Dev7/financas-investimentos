@@ -7,6 +7,7 @@ import com.marcosdev7.usuarios.security.TokenService;
 import com.marcosdev7.usuarios.validation.ValidadorSenha;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -17,9 +18,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthService {
@@ -401,18 +404,15 @@ public class AuthService {
         Usuario usuario = switch (canal) {
             case "EMAIL" -> usuarioRepository.findByEmailIgnoreCase(identificador).orElse(null);
             case "EMAIL_RECUPERACAO" -> usuarioRepository.findByEmailRecuperacaoIgnoreCase(identificador).orElse(null);
-            case "TELEFONE" -> {
-                String digitos = identificador.replaceAll("\\D", "");
-                if (digitos.isBlank()) {
-                    yield null;
-                }
-                yield usuarioRepository.findByTelefone(digitos).orElse(null);
-            }
+            case "TELEFONE" -> buscarUsuarioPorTelefone(identificador);
             default -> throw new IllegalArgumentException("Canal de recuperação inválido. Use EMAIL, EMAIL_RECUPERACAO ou TELEFONE.");
         };
 
         String mensagemGenerica = "Se os dados informados estiverem cadastrados, enviaremos o código ou link de recuperação para o canal vinculado à conta.";
         if (usuario == null) {
+            if ("TELEFONE".equals(canal)) {
+                log.info("Recuperação de senha por TELEFONE sem correspondência na base");
+            }
             return new EsqueciSenhaResponseDTO(mensagemGenerica, false, false);
         }
 
@@ -507,6 +507,24 @@ public class AuthService {
                 enviado,
                 null
         );
+    }
+
+    private Usuario buscarUsuarioPorTelefone(String identificador) {
+        String digitos = identificador.replaceAll("\\D", "");
+        if (digitos.isBlank()) {
+            return null;
+        }
+        Optional<Usuario> exato = usuarioRepository.findByTelefone(digitos);
+        if (exato.isPresent()) {
+            return exato.get();
+        }
+        if (digitos.startsWith("55") && (digitos.length() == 12 || digitos.length() == 13)) {
+            return usuarioRepository.findByTelefone(digitos.substring(2)).orElse(null);
+        }
+        if (digitos.length() == 10 || digitos.length() == 11) {
+            return usuarioRepository.findByTelefone("55" + digitos).orElse(null);
+        }
+        return null;
     }
 
     private Usuario exigirUsuarioAutenticado() {

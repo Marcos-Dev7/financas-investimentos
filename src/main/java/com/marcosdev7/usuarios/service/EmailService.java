@@ -225,9 +225,9 @@ public class EmailService {
                     log.info("SMS de recuperação enviado via Brevo para {}", numeroE164);
                     return true;
                 }
-                log.warn("Brevo SMS API retornou status {}: {}", response.statusCode(), response.body());
+                log.error("Brevo SMS API retornou status {}: {}", response.statusCode(), response.body());
             } catch (Exception e) {
-                log.warn("Erro ao chamar Brevo SMS API para {}: {}", numeroE164, e.getMessage());
+                log.error("Erro ao chamar Brevo SMS API para {}: {}", numeroE164, e.getMessage());
             }
         }
 

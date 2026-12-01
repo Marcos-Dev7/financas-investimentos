@@ -186,6 +186,26 @@ class AuthServiceTest {
     }
 
     @Test
+    @DisplayName("Deve localizar conta por telefone mesmo quando informado com +55 e salvo sem DDI")
+    void deveLocalizarContaPorTelefoneComOuSemDdi55() {
+        Usuario usuario = new Usuario(1L, "Marcos Paulo", "marcos@email.com", "hash");
+        usuario.atualizarTelefone("(11) 99999-8888");
+
+        when(usuarioRepository.findByTelefone("5511999998888")).thenReturn(Optional.empty());
+        when(usuarioRepository.findByTelefone("11999998888")).thenReturn(Optional.of(usuario));
+        when(emailService.enviarSmsCodigoRecuperacao(eq("11999998888"), matches("\\d{6}")))
+                .thenReturn(true);
+
+        EsqueciSenhaResponseDTO response = authService.solicitarRecuperacaoSenha(
+                new EsqueciSenhaRequestDTO("TELEFONE", "+55 (11) 99999-8888"),
+                "https://financialfamily.com.br"
+        );
+
+        assertThat(response.smsEnviado()).isTrue();
+        assertThat(usuario.getTokenRecuperacao()).matches("\\d{6}");
+    }
+
+    @Test
     @DisplayName("Deve fazer fallback para o e-mail vinculado com o código de 6 dígitos se o SMS não estiver disponível")
     void deveFazerFallbackParaEmailQuandoSmsIndisponivel() {
         Usuario usuario = new Usuario(1L, "Marcos Paulo", "marcos@email.com", "hash");
