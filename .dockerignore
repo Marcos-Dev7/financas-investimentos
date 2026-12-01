@@ -1,0 +1,15 @@
+.git/
+.github/
+.idea/
+.vscode/
+.agents/
+.taste-skill/
+target/
+build/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+HELP.md
+skills-lock.json
