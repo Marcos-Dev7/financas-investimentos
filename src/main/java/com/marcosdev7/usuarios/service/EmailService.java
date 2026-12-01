@@ -87,20 +87,22 @@ public class EmailService {
     }
 
     public boolean enviarConviteFamilia(String emailDestino, String nomeTitular, String tokenConvite) {
-        String assunto = "FinancialFamily — " + nomeTitular + " convidou você para a Família";
+        String assunto = "FinancialFamily — " + sanitizarCabecalho(nomeTitular) + " convidou você para a Família";
         String html = """
                 <div style="font-family: Inter, -apple-system, BlinkMacSystemFont, Arial, sans-serif; max-width: 520px; margin: 0 auto; background: #070b11; color: #f8fafc; padding: 36px 32px; border-radius: 16px; border: 1px solid #1e293b;">
                     <div style="margin-bottom: 24px;">
                         <span style="display: inline-block; background: linear-gradient(135deg, #10b981, #f59e0b); color: #070b11; font-weight: 800; font-size: 13px; padding: 6px 12px; border-radius: 8px; letter-spacing: 0.5px;">FINANCIAL FAMILY</span>
                     </div>
                     <h2 style="margin: 0 0 12px 0; font-size: 22px; color: #f8fafc;">Convite para Família</h2>
-                    <p style="color: #cbd5e1; font-size: 15px; line-height: 1.6;"><strong>%s</strong> convidou você para participar da gestão financeira familiar no FinancialFamily.</p>
+                    <p style="color: #cbd5e1; font-size: 15px; line-height: 1.6;"><strong>{{NOME}}</strong> convidou você para participar da gestão financeira familiar no FinancialFamily.</p>
                     <p style="color: #94a3b8; font-size: 14px; line-height: 1.6;">Acesse sua conta na plataforma, vá na aba <strong>Família</strong> e cole o código de convite abaixo (válido por 48 horas):</p>
                     <div style="background: #111927; border: 1px solid #10b981; border-radius: 12px; padding: 18px; text-align: center; margin: 24px 0;">
-                        <span style="font-size: 18px; font-weight: 800; letter-spacing: 2px; color: #34d399; word-break: break-all;">%s</span>
+                        <span style="font-size: 18px; font-weight: 800; letter-spacing: 2px; color: #34d399; word-break: break-all;">{{TOKEN}}</span>
                     </div>
                 </div>
-                """.formatted(nomeTitular, tokenConvite);
+                """
+                .replace("{{NOME}}", escaparHtml(nomeTitular))
+                .replace("{{TOKEN}}", escaparHtml(tokenConvite));
 
         if (brevoApiKey != null && !brevoApiKey.isBlank()) {
             String remetente = (mailFrom != null && !mailFrom.isBlank())
@@ -140,18 +142,21 @@ public class EmailService {
                         <span style="display: inline-block; background: #059669; color: #FFFFFF; font-weight: 700; font-size: 13px; padding: 6px 12px; border-radius: 6px; letter-spacing: 0.5px;">FINANCIAL FAMILY</span>
                     </div>
                     <h2 style="margin: 0 0 12px 0; font-size: 20px; color: #F0F4F8;">Recuperação de senha</h2>
-                    <p style="color: #B4C0D0; font-size: 14px; line-height: 1.6;">Olá, <strong>%s</strong>! Recebemos uma solicitação para redefinir a senha da sua conta.</p>
+                    <p style="color: #B4C0D0; font-size: 14px; line-height: 1.6;">Olá, <strong>{{NOME}}</strong>! Recebemos uma solicitação para redefinir a senha da sua conta.</p>
                     <p style="color: #8B9BB0; font-size: 14px; line-height: 1.6;">Clique no botão abaixo para criar uma nova senha (válido por 30 minutos):</p>
                     <div style="text-align: center; margin: 24px 0;">
-                        <a href="%s" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 8px;">Redefinir Minha Senha</a>
+                        <a href="{{LINK}}" style="display: inline-block; background: #059669; color: #FFFFFF; text-decoration: none; font-weight: 600; font-size: 14px; padding: 12px 24px; border-radius: 8px;">Redefinir Minha Senha</a>
                     </div>
                     <p style="color: #8B9BB0; font-size: 13px; line-height: 1.6;">Se preferir, copie o código de recuperação abaixo na tela de login:</p>
                     <div style="background: #11151C; border: 1px solid #2D3B4E; border-radius: 8px; padding: 14px; text-align: center; margin: 14px 0;">
-                        <span style="font-size: 14px; font-weight: 700; letter-spacing: 1px; color: #34D399; word-break: break-all;">%s</span>
+                        <span style="font-size: 14px; font-weight: 700; letter-spacing: 1px; color: #34D399; word-break: break-all;">{{TOKEN}}</span>
                     </div>
                     <p style="color: #8B9BB0; font-size: 12px; line-height: 1.5; margin-bottom: 0;">Se você não solicitou esta alteração, ignore este e-mail. Sua senha permanecerá a mesma.</p>
                 </div>
-                """.formatted(nomeUsuario, linkRecuperacao, token);
+                """
+                .replace("{{NOME}}", escaparHtml(nomeUsuario))
+                .replace("{{LINK}}", escaparHtml(linkRecuperacao))
+                .replace("{{TOKEN}}", escaparHtml(token));
 
         if (enviarEmailHtml(emailDestino, nomeUsuario, assunto, html)) {
             return true;
@@ -169,14 +174,16 @@ public class EmailService {
                         <span style="display: inline-block; background: #059669; color: #FFFFFF; font-weight: 700; font-size: 13px; padding: 6px 12px; border-radius: 6px; letter-spacing: 0.5px;">FINANCIAL FAMILY • 2FA</span>
                     </div>
                     <h2 style="margin: 0 0 12px 0; font-size: 20px; color: #F0F4F8;">Verificação em 2 Fatores</h2>
-                    <p style="color: #B4C0D0; font-size: 14px; line-height: 1.6;">Olá, <strong>%s</strong>! Uma tentativa de login na sua conta foi iniciada.</p>
+                    <p style="color: #B4C0D0; font-size: 14px; line-height: 1.6;">Olá, <strong>{{NOME}}</strong>! Uma tentativa de login na sua conta foi iniciada.</p>
                     <p style="color: #8B9BB0; font-size: 14px; line-height: 1.6;">Informe o código de segurança de 6 dígitos abaixo para concluir seu acesso (válido por 5 minutos):</p>
                     <div style="background: #11151C; border: 1px solid #059669; border-radius: 10px; padding: 20px; text-align: center; margin: 22px 0;">
-                        <span style="font-size: 32px; font-weight: 800; letter-spacing: 10px; color: #34D399;">%s</span>
+                        <span style="font-size: 32px; font-weight: 800; letter-spacing: 10px; color: #34D399;">{{CODIGO}}</span>
                     </div>
                     <p style="color: #8B9BB0; font-size: 12px; line-height: 1.5; margin-bottom: 0;">Se não foi você quem tentou acessar, recomendamos alterar sua senha imediatamente.</p>
                 </div>
-                """.formatted(nomeUsuario, codigo);
+                """
+                .replace("{{NOME}}", escaparHtml(nomeUsuario))
+                .replace("{{CODIGO}}", escaparHtml(codigo));
 
         if (enviarEmailHtml(emailDestino, nomeUsuario, assunto, html)) {
             return true;
@@ -290,13 +297,28 @@ public class EmailService {
                 log.info("E-mail de verificação enviado via Brevo HTTPS API para {}", emailDestino);
                 return true;
             } else {
-                log.warn("Brevo API retornou status {}: {}", response.statusCode(), response.body());
+                log.error("Brevo API recusou o envio (status {}): {}", response.statusCode(), response.body());
                 return false;
             }
         } catch (Exception e) {
-            log.warn("Erro ao chamar Brevo HTTPS API: {}", e.getMessage());
+            log.error("Erro ao chamar Brevo HTTPS API: {}", e.getMessage());
             return false;
         }
+    }
+
+    private String escaparHtml(String texto) {
+        if (texto == null) return "";
+        return texto
+                .replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
+    }
+
+    private String sanitizarCabecalho(String texto) {
+        if (texto == null) return "";
+        return texto.replaceAll("[\\r\\n]+", " ").trim();
     }
 
     private String montarTemplateHtml(String nomeUsuario, String codigo) {
@@ -306,13 +328,15 @@ public class EmailService {
                         <span style="display: inline-block; background: linear-gradient(135deg, #2563eb, #10b981); color: #ffffff; font-weight: 800; font-size: 14px; padding: 6px 12px; border-radius: 8px; letter-spacing: 0.5px;">FINANCIAL FAMILY</span>
                     </div>
                     <h2 style="margin: 0 0 12px 0; font-size: 22px; color: #f8fafc;">Confirme seu endereço de e-mail</h2>
-                    <p style="color: #cbd5e1; font-size: 15px; line-height: 1.6;">Olá, <strong>%s</strong>!</p>
+                    <p style="color: #cbd5e1; font-size: 15px; line-height: 1.6;">Olá, <strong>{{NOME}}</strong>!</p>
                     <p style="color: #94a3b8; font-size: 14px; line-height: 1.6;">Utilize o código de segurança de 6 dígitos abaixo para validar sua conta no FinancialFamily:</p>
                     <div style="background: #151f32; border: 1px solid #3b82f6; border-radius: 12px; padding: 22px; text-align: center; margin: 26px 0;">
-                        <span style="font-size: 34px; font-weight: 800; letter-spacing: 10px; color: #f8fafc;">%s</span>
+                        <span style="font-size: 34px; font-weight: 800; letter-spacing: 10px; color: #f8fafc;">{{CODIGO}}</span>
                     </div>
                     <p style="color: #64748b; font-size: 12px; line-height: 1.5; margin-bottom: 0;">Este código é válido por 15 minutos. Caso você não tenha solicitado este cadastro, basta ignorar esta mensagem.</p>
                 </div>
-                """.formatted(nomeUsuario, codigo);
+                """
+                .replace("{{NOME}}", escaparHtml(nomeUsuario))
+                .replace("{{CODIGO}}", escaparHtml(codigo));
     }
 }

@@ -423,4 +423,21 @@ class AuthServiceTest {
             SecurityContextHolder.clearContext();
         }
     }
+
+    @Test
+    @DisplayName("Quando o provedor falhar no envio de e-mail, deve informar falha sem retornar sucesso enganoso")
+    void deveInformarFalhaQuandoEnvioEmailFalharNoCadastro() {
+        CadastroUsuarioDTO dto = new CadastroUsuarioDTO("Amigo 100%", "amigo@email.com", "Senha@2026", "Senha@2026");
+
+        when(usuarioRepository.findByEmail("amigo@email.com")).thenReturn(Optional.empty());
+        when(passwordEncoder.encode("Senha@2026")).thenReturn("hash_bcrypt");
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(emailService.enviarCodigoVerificacao(eq("amigo@email.com"), eq("Amigo 100%"), anyString())).thenReturn(false);
+
+        CadastroResponseDTO response = authService.registrar(dto);
+
+        assertThat(response.emailEnviadoViaSmtp()).isFalse();
+        assertThat(response.mensagem()).containsIgnoringCase("falha");
+        assertThat(response.codigoDemonstracao()).isNull();
+    }
 }

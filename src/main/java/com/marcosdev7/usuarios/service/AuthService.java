@@ -496,7 +496,9 @@ public class AuthService {
                 codigo
         );
 
-        String mensagem = "Enviamos um código de verificação de 6 dígitos para o seu e-mail.";
+        String mensagem = enviado
+                ? "Enviamos um código de verificação de 6 dígitos para o seu e-mail."
+                : "Cadastro salvo, mas houve falha ao enviar o e-mail de verificação no provedor. Tente reenviar ou verifique a configuração do servidor.";
 
         return new CadastroResponseDTO(
                 mensagem,

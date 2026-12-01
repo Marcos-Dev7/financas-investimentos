@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=3.7';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=3.7';
+} from './state.js?v=3.8';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=3.8';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -37,14 +37,14 @@ import {
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js?v=3.7';
+} from './ui.js?v=3.8';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js?v=3.7';
+} from './reactbits.js?v=3.8';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -1442,7 +1442,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 })
             });
             formRegister.reset();
-            showToast(resp.mensagem);
+            showToast(resp.mensagem, resp.emailEnviadoViaSmtp === false ? 'error' : 'success');
             mostrarTelaAuth('verify', resp.email);
         } catch (err) {
             showToast(err.message, 'error');
@@ -1486,7 +1486,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 method: 'POST',
                 body: JSON.stringify({ email: state.pendingVerifyEmail })
             });
-            showToast(resp.mensagem);
+            showToast(resp.mensagem, resp.emailEnviadoViaSmtp === false ? 'error' : 'success');
         } catch (err) { showToast(err.message, 'error'); }
     });
 
