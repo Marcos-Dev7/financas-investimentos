@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=3.8';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=3.8';
+} from './state.js?v=3.9';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=3.9';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -37,14 +37,14 @@ import {
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js?v=3.8';
+} from './ui.js?v=3.9';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js?v=3.8';
+} from './reactbits.js?v=3.9';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -370,80 +370,84 @@ registrarHandlerSessaoExpirada(limparSessao);
 /* ==========================================
    PAINEL FINANCEIRO (RESUMO, DESPESAS, SALDOS)
    ========================================== */
+function renderizarResumo(resumo) {
+    if (!resumo) return;
+    state.resumo = resumo;
+
+    const receita = Number(resumo.receitaTotal || 0);
+    const pagas = Number(resumo.despesasPagas || 0);
+    const brutas = Number(resumo.despesasBrutas || 0);
+    const faltaPagar = Math.max(0, brutas - pagas);
+    const saldoPrevisto = Number(resumo.saldoDisponivel || 0);
+    const caixaAtual = resumo.saldoCaixaAtual !== undefined ? Number(resumo.saldoCaixaAtual) : (receita - pagas);
+
+    animarValorMoeda(document.getElementById('kpiReceitaTotal'), receita, formatCurrency);
+    animarValorMoeda(document.getElementById('kpiDespesasPagas'), pagas, formatCurrency);
+    document.getElementById('kpiFaltaPagar').textContent = `Pendente no mês: ${formatCurrency(faltaPagar)}`;
+    animarValorMoeda(document.getElementById('kpiDespesasBrutas'), brutas, formatCurrency);
+
+    const elSaldo = document.getElementById('kpiSaldoDisponivel');
+    animarValorMoeda(elSaldo, saldoPrevisto, formatCurrency);
+    elSaldo.classList.remove('text-danger', 'text-healthy');
+    if (saldoPrevisto < 0) elSaldo.classList.add('text-danger');
+    else if (saldoPrevisto > 0) elSaldo.classList.add('text-healthy');
+
+    document.getElementById('kpiSaldoSubtexto').textContent = `Em caixa hoje (sem baixas): ${formatCurrency(caixaAtual)}`;
+    renderizarStatusPill(document.getElementById('badgeStatusFinanceiro'), resumo.status);
+
+    const pctQuitado = brutas > 0 ? Math.min(100, Math.round((pagas / brutas) * 100)) : 0;
+    const previasFixas = Number(resumo.despesasPreviasFixas || 0);
+    const elProgressPagas = document.getElementById('progressPagas');
+    elProgressPagas.style.width = `${pctQuitado}%`;
+    elProgressPagas.parentElement?.setAttribute('aria-valuenow', String(pctQuitado));
+    document.getElementById('kpiProgressoTexto').textContent = previasFixas > 0
+        ? `${pctQuitado}% quitadas • inclui ${formatCurrency(previasFixas)} de prévia fixa (virada dia 1)`
+        : `${pctQuitado}% das despesas do mês quitadas`;
+
+    const pctComprometido = receita > 0 ? Math.min(100, Math.round((brutas / receita) * 100)) : (brutas > 0 ? 100 : 0);
+    const lblComp = document.getElementById('lblComprometimento');
+    const lblGauge = document.getElementById('lblGaugePct');
+    const gaugeCircle = document.getElementById('gaugeComprometimento');
+    const barComp = document.getElementById('barComprometimento');
+    const txtRec = document.getElementById('txtSaudeRecomendacao');
+
+    lblComp.textContent = `${pctComprometido}%`;
+    if (lblGauge) lblGauge.textContent = `${pctComprometido}%`;
+    if (gaugeCircle) {
+        const circ = 263.89;
+        gaugeCircle.style.strokeDashoffset = String(circ - (circ * pctComprometido) / 100);
+        gaugeCircle.classList.remove('is-warning', 'is-danger');
+    }
+    barComp.style.width = `${pctComprometido}%`;
+    barComp.parentElement?.setAttribute('aria-valuenow', String(pctComprometido));
+    barComp.classList.remove('progress-bar--warning', 'progress-bar--danger');
+    lblComp.classList.remove('text-healthy', 'text-warning', 'text-danger');
+    txtRec.classList.remove('text-healthy', 'text-warning', 'text-danger');
+
+    if (receita === 0 && brutas === 0) {
+        txtRec.textContent = 'Cadastre receitas e despesas do mês para acompanhar a saúde do orçamento.';
+    } else if (pctComprometido <= 70) {
+        lblComp.classList.add('text-healthy');
+        txtRec.textContent = 'Mais de 30% da renda está livre para reserva ou investimentos.';
+    } else if (pctComprometido <= 90) {
+        barComp.classList.add('progress-bar--warning');
+        gaugeCircle?.classList.add('is-warning');
+        lblComp.classList.add('text-warning');
+        txtRec.classList.add('text-warning');
+        txtRec.textContent = 'Atenção: as despesas previstas consomem boa parte da renda mensal.';
+    } else {
+        barComp.classList.add('progress-bar--danger');
+        gaugeCircle?.classList.add('is-danger');
+        lblComp.classList.add('text-danger');
+        txtRec.classList.add('text-danger');
+        txtRec.textContent = 'Alerta crítico: as despesas previstas atingiram ou superaram a receita do mês.';
+    }
+}
+
 async function carregarResumoMes() {
     try {
         const resumo = await apiFetch(`/calculos/sobra/${state.mesAtual}`);
-        if (!resumo) return;
-        state.resumo = resumo;
-
-        const receita = Number(resumo.receitaTotal || 0);
-        const pagas = Number(resumo.despesasPagas || 0);
-        const brutas = Number(resumo.despesasBrutas || 0);
-        const faltaPagar = Math.max(0, brutas - pagas);
-        const saldoPrevisto = Number(resumo.saldoDisponivel || 0);
-        const caixaAtual = resumo.saldoCaixaAtual !== undefined ? Number(resumo.saldoCaixaAtual) : (receita - pagas);
-
-        animarValorMoeda(document.getElementById('kpiReceitaTotal'), receita, formatCurrency);
-        animarValorMoeda(document.getElementById('kpiDespesasPagas'), pagas, formatCurrency);
-        document.getElementById('kpiFaltaPagar').textContent = `Pendente no mês: ${formatCurrency(faltaPagar)}`;
-        animarValorMoeda(document.getElementById('kpiDespesasBrutas'), brutas, formatCurrency);
-
-        const elSaldo = document.getElementById('kpiSaldoDisponivel');
-        animarValorMoeda(elSaldo, saldoPrevisto, formatCurrency);
-        elSaldo.classList.remove('text-danger', 'text-healthy');
-        if (saldoPrevisto < 0) elSaldo.classList.add('text-danger');
-        else if (saldoPrevisto > 0) elSaldo.classList.add('text-healthy');
-
-        document.getElementById('kpiSaldoSubtexto').textContent = `Em caixa hoje (sem baixas): ${formatCurrency(caixaAtual)}`;
-        renderizarStatusPill(document.getElementById('badgeStatusFinanceiro'), resumo.status);
-
-        const pctQuitado = brutas > 0 ? Math.min(100, Math.round((pagas / brutas) * 100)) : 0;
-        const previasFixas = Number(resumo.despesasPreviasFixas || 0);
-        const elProgressPagas = document.getElementById('progressPagas');
-        elProgressPagas.style.width = `${pctQuitado}%`;
-        elProgressPagas.parentElement?.setAttribute('aria-valuenow', String(pctQuitado));
-        document.getElementById('kpiProgressoTexto').textContent = previasFixas > 0
-            ? `${pctQuitado}% quitadas • inclui ${formatCurrency(previasFixas)} de prévia fixa (virada dia 1)`
-            : `${pctQuitado}% das despesas do mês quitadas`;
-
-        const pctComprometido = receita > 0 ? Math.min(100, Math.round((brutas / receita) * 100)) : (brutas > 0 ? 100 : 0);
-        const lblComp = document.getElementById('lblComprometimento');
-        const lblGauge = document.getElementById('lblGaugePct');
-        const gaugeCircle = document.getElementById('gaugeComprometimento');
-        const barComp = document.getElementById('barComprometimento');
-        const txtRec = document.getElementById('txtSaudeRecomendacao');
-
-        lblComp.textContent = `${pctComprometido}%`;
-        if (lblGauge) lblGauge.textContent = `${pctComprometido}%`;
-        if (gaugeCircle) {
-            const circ = 263.89;
-            gaugeCircle.style.strokeDashoffset = String(circ - (circ * pctComprometido) / 100);
-            gaugeCircle.classList.remove('is-warning', 'is-danger');
-        }
-        barComp.style.width = `${pctComprometido}%`;
-        barComp.parentElement?.setAttribute('aria-valuenow', String(pctComprometido));
-        barComp.classList.remove('progress-bar--warning', 'progress-bar--danger');
-        lblComp.classList.remove('text-healthy', 'text-warning', 'text-danger');
-        txtRec.classList.remove('text-healthy', 'text-warning', 'text-danger');
-
-        if (receita === 0 && brutas === 0) {
-            txtRec.textContent = 'Cadastre receitas e despesas do mês para acompanhar a saúde do orçamento.';
-        } else if (pctComprometido <= 70) {
-            lblComp.classList.add('text-healthy');
-            txtRec.textContent = 'Mais de 30% da renda está livre para reserva ou investimentos.';
-        } else if (pctComprometido <= 90) {
-            barComp.classList.add('progress-bar--warning');
-            gaugeCircle?.classList.add('is-warning');
-            lblComp.classList.add('text-warning');
-            txtRec.classList.add('text-warning');
-            txtRec.textContent = 'Atenção: as despesas previstas consomem boa parte da renda mensal.';
-        } else {
-            barComp.classList.add('progress-bar--danger');
-            gaugeCircle?.classList.add('is-danger');
-            lblComp.classList.add('text-danger');
-            txtRec.classList.add('text-danger');
-            txtRec.textContent = 'Alerta crítico: as despesas previstas atingiram ou superaram a receita do mês.';
-        }
+        renderizarResumo(resumo);
     } catch (err) {
         console.error('Erro ao carregar resumo:', err);
     }
@@ -627,6 +631,7 @@ async function carregarModuloFamilia() {
         }
 
         state.souTitularFamilia = Boolean(painel.souTitular);
+        state.possuiFamiliaAtiva = Boolean(painel.possuiFamiliaAtiva);
         document.getElementById('thFamAcoes')?.classList.toggle('hidden', !state.souTitularFamilia);
 
         const badgeModoFamilia = document.getElementById('badgeModoFamilia');
@@ -971,20 +976,59 @@ async function atualizarTudo() {
 /* ==========================================
    AÇÕES DELEGADAS (SEM HANDLERS INLINE / CSP STRICT)
    ========================================== */
-async function pagarDespesa(id) {
+async function alternarPagamentoDespesa(id, marcarPaga) {
+    const item = state.despesas.find(d => d.id === id);
+    const statusAnterior = item ? Boolean(item.isPaga) : null;
+    const resumoAnterior = state.resumo ? { ...state.resumo } : null;
+
+    if (item && statusAnterior !== marcarPaga) {
+        item.isPaga = marcarPaga;
+        renderizarDespesas();
+
+        if (state.resumo && (item.mes || '').toLowerCase() === state.mesAtual) {
+            const delta = (marcarPaga ? 1 : -1) * Number(item.valor || 0);
+            const novasPagas = Math.max(0, Number(state.resumo.despesasPagas || 0) + delta);
+            const receita = Number(state.resumo.receitaTotal || 0);
+            renderizarResumo({
+                ...state.resumo,
+                despesasPagas: novasPagas,
+                saldoCaixaAtual: receita - novasPagas
+            });
+        }
+    }
+
     try {
-        await apiFetch(`/despesas/${id}/pagar`, { method: 'PATCH' });
-        showToast('Despesa marcada como paga.');
-        await atualizarTudo();
-    } catch (err) { showToast(err.message, 'error'); }
+        const acao = marcarPaga ? 'pagar' : 'estornar';
+        const atualizada = await apiFetch(`/despesas/${id}/${acao}`, { method: 'PATCH' });
+        if (item && atualizada) {
+            Object.assign(item, atualizada);
+            renderizarDespesas();
+        }
+        showToast(marcarPaga ? 'Despesa marcada como paga.' : 'Pagamento estornado.');
+
+        const atualizacoes = [carregarResumoMes()];
+        if (state.possuiFamiliaAtiva) {
+            atualizacoes.push(carregarResumoFamiliaMes(), carregarDespesasFamiliaMes());
+        }
+        Promise.all(atualizacoes).catch(() => {});
+    } catch (err) {
+        if (item && statusAnterior !== null) {
+            item.isPaga = statusAnterior;
+            renderizarDespesas();
+        }
+        if (resumoAnterior) {
+            renderizarResumo(resumoAnterior);
+        }
+        showToast(err.message, 'error');
+    }
+}
+
+async function pagarDespesa(id) {
+    return alternarPagamentoDespesa(id, true);
 }
 
 async function estornarDespesa(id) {
-    try {
-        await apiFetch(`/despesas/${id}/estornar`, { method: 'PATCH' });
-        showToast('Pagamento estornado.');
-        await atualizarTudo();
-    } catch (err) { showToast(err.message, 'error'); }
+    return alternarPagamentoDespesa(id, false);
 }
 
 function abrirEditarDespesa(id) {
@@ -1043,20 +1087,43 @@ async function excluirSaldo(id) {
     } catch (err) { showToast(err.message, 'error'); }
 }
 
-async function pagarDespesaFamilia(id) {
+async function alternarPagamentoDespesaFamilia(id, marcarPaga) {
+    const item = state.despesasFamilia.find(d => d.id === id);
+    const statusAnterior = item ? Boolean(item.isPaga) : null;
+
+    if (item && statusAnterior !== marcarPaga) {
+        item.isPaga = marcarPaga;
+        renderizarPainelDespesasFamilia();
+    }
+
     try {
-        await apiFetch(`/familia/despesas/${id}/pagar`, { method: 'PATCH' });
-        showToast('Despesa familiar marcada como paga.');
-        await atualizarTudo();
-    } catch (err) { showToast(err.message, 'error'); }
+        const acao = marcarPaga ? 'pagar' : 'estornar';
+        const atualizada = await apiFetch(`/familia/despesas/${id}/${acao}`, { method: 'PATCH' });
+        if (item && atualizada) {
+            Object.assign(item, atualizada);
+            renderizarPainelDespesasFamilia();
+        }
+        showToast(marcarPaga ? 'Despesa familiar marcada como paga.' : 'Pagamento da despesa familiar estornado.');
+        Promise.all([
+            carregarResumoFamiliaMes(),
+            carregarResumoMes(),
+            carregarDespesas()
+        ]).catch(() => {});
+    } catch (err) {
+        if (item && statusAnterior !== null) {
+            item.isPaga = statusAnterior;
+            renderizarPainelDespesasFamilia();
+        }
+        showToast(err.message, 'error');
+    }
+}
+
+async function pagarDespesaFamilia(id) {
+    return alternarPagamentoDespesaFamilia(id, true);
 }
 
 async function estornarDespesaFamilia(id) {
-    try {
-        await apiFetch(`/familia/despesas/${id}/estornar`, { method: 'PATCH' });
-        showToast('Pagamento da despesa familiar estornado.');
-        await atualizarTudo();
-    } catch (err) { showToast(err.message, 'error'); }
+    return alternarPagamentoDespesaFamilia(id, false);
 }
 
 async function aceitarConviteDireto(token) {

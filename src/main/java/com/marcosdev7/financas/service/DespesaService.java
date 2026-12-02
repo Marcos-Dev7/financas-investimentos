@@ -14,6 +14,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -61,6 +62,7 @@ public class DespesaService {
         return despesaRepository.findByIdAndUsuarioId(id, usuario.getId()).orElseThrow();
     }
 
+    @Transactional
     public DespesaResponseDTO cadastrarDespesas(DespesaRequestDTO despesaRequestDTO) {
         Usuario usuario = exigirUsuarioAutenticado();
         Despesa despesa = new Despesa(despesaRequestDTO.descricao(),
@@ -74,23 +76,27 @@ public class DespesaService {
         return paraDTO(despesaRepository.save(despesa));
     }
 
+    @Transactional
     public DespesaResponseDTO atualizarDespesas(Long id, DespesaRequestDTO despesaRequestDTO) {
         var despesa = encontrarDespesa(id);
         despesa.atualizarInformacoes(despesaRequestDTO);
         return paraDTO(despesaRepository.save(despesa));
     }
 
+    @Transactional
     public void deletarDespesas(Long id) {
         var despesa = encontrarDespesa(id);
         despesaRepository.delete(despesa);
     }
 
+    @Transactional
     public DespesaResponseDTO pagarDespesa(Long id) {
         var despesa = encontrarDespesa(id);
         despesa.pagar();
         return paraDTO(despesaRepository.save(despesa));
     }
 
+    @Transactional
     public DespesaResponseDTO estornarDespesa(Long id) {
         var despesa = encontrarDespesa(id);
         despesa.estornar();

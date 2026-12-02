@@ -87,6 +87,7 @@ export const state = {
     despesasFamiliaPrevias: [],
     filtroResponsavelFamilia: 'todos',
     souTitularFamilia: false,
+    possuiFamiliaAtiva: false,
     pending2FaToken: null,
     pending2FaTipo: null,
     pending2FaManterConectado: false
@@ -142,6 +143,7 @@ export function resetarEstadoSessao() {
     state.despesasFamiliaPrevias = [];
     state.filtroResponsavelFamilia = 'todos';
     state.souTitularFamilia = false;
+    state.possuiFamiliaAtiva = false;
     state.pending2FaToken = null;
     state.pending2FaTipo = null;
     state.pending2FaManterConectado = false;
