@@ -1,5 +1,5 @@
-import { MESES_LABEL, state } from './state.js?v=4.3';
-import { apiFetch } from './api.js?v=4.3';
+import { MESES_LABEL, state } from './state.js?v=4.4';
+import { apiFetch } from './api.js?v=4.4';
 import {
     ICON_SVG,
     confirmarAcaoDestrutiva,
@@ -133,12 +133,30 @@ export function inicializarPlanejador(onDadosImportados) {
         });
     });
 
+    const fileInputExtrato = document.getElementById('arquivoExtratoInput');
+    const btnLimparExtrato = document.getElementById('btnLimparArquivoExtrato');
+    const sincronizarVisibilidadeLimparExtrato = () => {
+        const temArquivo = Boolean(fileInputExtrato?.files?.length);
+        const temPreview = previewItensAtual.length > 0;
+        btnLimparExtrato?.classList.toggle('hidden', !temArquivo && !temPreview);
+    };
+
+    fileInputExtrato?.addEventListener('change', () => {
+        sincronizarVisibilidadeLimparExtrato();
+    });
+
+    btnLimparExtrato?.addEventListener('click', () => {
+        if (fileInputExtrato) fileInputExtrato.value = '';
+        previewItensAtual = [];
+        renderizarPreviewImportacao();
+        sincronizarVisibilidadeLimparExtrato();
+    });
+
     document.getElementById('formImportarExtrato')?.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const fileInput = document.getElementById('arquivoExtratoInput');
-        const arquivo = fileInput?.files?.[0];
+        const arquivo = fileInputExtrato?.files?.[0];
         if (!arquivo) {
-            showToast('Selecione um arquivo CSV ou OFX.', 'error');
+            showToast('Selecione um arquivo CSV, OFX ou PDF.', 'error');
             return;
         }
         const formData = new FormData();
@@ -154,6 +172,7 @@ export function inicializarPlanejador(onDadosImportados) {
             previewItensAtual = Array.isArray(itens) ? itens : [];
             previewOrigemAtual = previewItensAtual[0]?.origem || 'CSV';
             renderizarPreviewImportacao();
+            sincronizarVisibilidadeLimparExtrato();
             showToast(`${previewItensAtual.length} transação(ões) encontradas no extrato.`);
         } catch (err) {
             showToast(err.message, 'error');
@@ -200,8 +219,10 @@ export function inicializarPlanejador(onDadosImportados) {
                 })
             });
             showToast(resp?.mensagem || 'Importação concluída!');
+            if (fileInputExtrato) fileInputExtrato.value = '';
             previewItensAtual = [];
             renderizarPreviewImportacao();
+            sincronizarVisibilidadeLimparExtrato();
             if (typeof onDadosImportadosCallback === 'function') {
                 await onDadosImportadosCallback();
             }

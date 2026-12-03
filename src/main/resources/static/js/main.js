@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=4.3';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=4.3';
+} from './state.js?v=4.4';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=4.4';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -45,7 +45,7 @@ import {
     inicializarEntradaHero,
     inicializarSpotlightCards
 } from './reactbits.js?v=4.0';
-import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=4.3';
+import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=4.4';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -1254,7 +1254,17 @@ function abrirEditarSaldo(id) {
     chkFixa.disabled = false;
     chkFixa.checked = Boolean(s.isFixa);
     document.getElementById('saldoIsRecebida').checked = s.isRecebida !== false;
-    document.getElementById('grupoSaldoParcelamentoWrap')?.classList.add('hidden');
+
+    const jaParcelada = (s.totalParcelas && s.totalParcelas > 1) || Boolean(s.grupoParcelamento);
+    const wrapParcelas = document.getElementById('grupoSaldoParcelamentoWrap');
+    const inputParcelas = document.getElementById('saldoTotalParcelas');
+    if (jaParcelada) {
+        wrapParcelas?.classList.add('hidden');
+    } else {
+        wrapParcelas?.classList.remove('hidden');
+        if (inputParcelas) inputParcelas.value = '1';
+        atualizarPreviaParcelamentoSaldo();
+    }
     abrirModalAcessivel(document.getElementById('modalSaldo'), document.getElementById('saldoDescricao'));
 }
 
@@ -2349,7 +2359,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         e.preventDefault();
         const id = document.getElementById('saldoId').value;
         const wrapParcelasOculto = document.getElementById('grupoSaldoParcelamentoWrap')?.classList.contains('hidden');
-        const totalParcelas = (id || wrapParcelasOculto)
+        const totalParcelas = wrapParcelasOculto
             ? 1
             : Math.max(1, Number(document.getElementById('saldoTotalParcelas').value || 1));
         const payload = {
@@ -2359,12 +2369,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             ano: Number(document.getElementById('saldoAno').value),
             isFixa: document.getElementById('saldoIsFixa').checked,
             isRecebida: document.getElementById('saldoIsRecebida').checked,
-            ...(id ? {} : { totalParcelas })
+            ...(wrapParcelasOculto ? {} : { totalParcelas })
         };
         try {
             if (id) {
                 await apiFetch(`/saldos/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
-                showToast('Receita atualizada.');
+                showToast(totalParcelas > 1
+                    ? `Receita parcelada em ${totalParcelas} meses.`
+                    : 'Receita atualizada.');
             } else {
                 await apiFetch('/saldos', { method: 'POST', body: JSON.stringify(payload) });
                 showToast(totalParcelas > 1

@@ -19,11 +19,18 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
+
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -109,5 +116,61 @@ class ExtratoImportadorServiceTest {
         assertThat(resp.duplicadosIgnorados()).isEqualTo(1);
         verify(despesaRepository, times(1)).save(any(Despesa.class));
         verify(saldoRepository, never()).save(any(Saldo.class));
+    }
+
+    @Test
+    @DisplayName("Deve extrair receitas e despesas de extrato bancário em PDF ignorando linhas de saldo")
+    void deveParsearExtratoBancarioEmPdf() throws Exception {
+        byte[] pdfBytes;
+        try (PDDocument doc = new PDDocument(); ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
+            PDPage page = new PDPage();
+            doc.addPage(page);
+            try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                cs.beginText();
+                cs.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 11);
+                cs.setLeading(16f);
+                cs.newLineAtOffset(40, 740);
+                for (String line : List.of(
+                        "01 DEZ 2026",
+                        "Total de entradas + 1.500,00",
+                        "Transferencia recebida pelo Pix 1.500,00",
+                        "02 DEZ 2026",
+                        "Total de saidas - 45,90",
+                        "Compra no debito Supermercado Central 45,90",
+                        "Saldo final R$ 1.454,10"
+                )) {
+                    cs.showText(line);
+                    cs.newLine();
+                }
+                cs.endText();
+            }
+            doc.save(baos);
+            pdfBytes = baos.toByteArray();
+        }
+
+        MockMultipartFile pdf = new MockMultipartFile("file", "NU_448317783.pdf", "application/pdf", pdfBytes);
+        when(transacaoImportadaRepository.findExistingExternalIds(eq(1L), eq("PDF"), anyList())).thenReturn(Set.of());
+
+        List<ItemImportadoPreviewDTO> preview = service.gerarPreviewArquivo(pdf);
+
+        assertThat(preview).hasSize(2);
+        assertThat(preview.get(0).origem()).isEqualTo("PDF");
+        assertThat(preview.get(0).tipo()).isEqualTo("RECEITA");
+        assertThat(preview.get(0).valor()).isEqualByComparingTo("1500.00");
+        assertThat(preview.get(0).data()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(preview.get(1).tipo()).isEqualTo("DESPESA");
+        assertThat(preview.get(1).valor()).isEqualByComparingTo("45.90");
+        assertThat(preview.get(1).categoriaSugerida()).isEqualTo("Alimentação");
+        assertThat(preview.get(1).data()).isEqualTo(LocalDate.of(2026, 12, 2));
+    }
+
+    @Test
+    @DisplayName("Deve rejeitar arquivo com extensão .pdf sem assinatura mágica %PDF-")
+    void deveRejeitarPdfFalso() {
+        MockMultipartFile falso = new MockMultipartFile("file", "falso.pdf", "application/pdf", "NAO_EH_PDF".getBytes(StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> service.gerarPreviewArquivo(falso))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("inválido ou corrompido");
     }
 }

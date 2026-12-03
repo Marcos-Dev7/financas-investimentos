@@ -219,7 +219,7 @@ public class PlanejadorService {
                     .filter(Objects::nonNull)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-            BigDecimal receitaPreviaFixa = (i > 0 && i <= 6)
+            BigDecimal receitaPreviaFixa = (i > 0 && i <= 12)
                     ? Optional.ofNullable(saldoService.somarPreviaReceitasFixasMes(mes, ano)).orElse(BigDecimal.ZERO)
                     : BigDecimal.ZERO;
 
@@ -229,7 +229,7 @@ public class PlanejadorService {
                     despesaRepository.somarTotalPorMesEAnoEUsuario(mes, ano, usuario.getId())
             ).orElse(BigDecimal.ZERO);
 
-            BigDecimal previasFixas = (i > 0 && i <= 6)
+            BigDecimal previasFixas = (i > 0 && i <= 12)
                     ? Optional.ofNullable(despesaService.somarPreviasFixasMes(mes, ano)).orElse(BigDecimal.ZERO)
                     : BigDecimal.ZERO;
 

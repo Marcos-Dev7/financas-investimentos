@@ -329,7 +329,8 @@ public class FamiliaService {
         return montarPreviasFamilia(mes, ano, contexto, usuario);
     }
 
-    private static final int MAX_MESES_PREVIA = 6;
+    private static final int MAX_MESES_PREVIA = 12;
+    private static final int MAX_MESES_PREVIA_SEM_ANO = 6;
 
     private record ItemPreviaFamilia(
             String descricao,
@@ -360,7 +361,8 @@ public class FamiliaService {
         } else {
             distancia = (mesAlvo.ordinal() - mesAtual.ordinal() + 12) % 12;
         }
-        if (distancia < 1 || distancia > MAX_MESES_PREVIA) {
+        int limite = filtrarPorAno ? MAX_MESES_PREVIA : MAX_MESES_PREVIA_SEM_ANO;
+        if (distancia < 1 || distancia > limite) {
             return List.of();
         }
 

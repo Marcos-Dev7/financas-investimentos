@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=4.3">
-    <link rel="stylesheet" href="/css/layout.css?v=4.3">
-    <link rel="stylesheet" href="/css/components.css?v=4.3">
-    <link rel="stylesheet" href="/css/reactbits.css?v=4.3">
+    <link rel="stylesheet" href="/css/tokens.css?v=4.4">
+    <link rel="stylesheet" href="/css/layout.css?v=4.4">
+    <link rel="stylesheet" href="/css/components.css?v=4.4">
+    <link rel="stylesheet" href="/css/reactbits.css?v=4.4">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -1245,16 +1245,17 @@
                     <div class="panel">
                         <div class="panel-header">
                             <div>
-                                <h3>Importar Extrato Bancário / Fatura (CSV ou OFX)</h3>
+                                <h3>Importar Extrato Bancário / Fatura (CSV, OFX ou PDF)</h3>
                                 <p class="panel-subtitle">100% gratuito e seguro: revise, ajuste categorias e evite duplicidades antes de salvar</p>
                             </div>
                         </div>
 
                         <form id="formImportarExtrato" class="planner-upload-form">
                             <div class="form-group">
-                                <label for="arquivoExtratoInput">Arquivo .csv ou .ofx (máx. 1 MB)</label>
-                                <input type="file" id="arquivoExtratoInput" accept=".csv,.ofx,text/csv,application/x-ofx">
+                                <label for="arquivoExtratoInput">Arquivo .csv, .ofx ou .pdf (máx. 1 MB)</label>
+                                <input type="file" id="arquivoExtratoInput" accept=".csv,.ofx,.pdf,text/csv,application/x-ofx,application/pdf">
                             </div>
+                            <button type="button" class="btn btn-outline hidden" id="btnLimparArquivoExtrato">Remover arquivo</button>
                             <button type="submit" class="btn btn-primary" id="btnAnalisarExtrato">Analisar Extrato</button>
                         </form>
 
@@ -1553,6 +1554,6 @@
 
     <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=4.3"></script>
+    <script type="module" src="/js/main.js?v=4.4"></script>
 </body>
 </html>

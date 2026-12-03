@@ -23,7 +23,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class SaldoService {
 
-    private static final int MAX_MESES_PREVIA = 6;
+    private static final int MAX_MESES_PREVIA = 12;
     private final SaldoRepository saldoRepository;
 
     @Transactional
@@ -220,6 +220,44 @@ public class SaldoService {
     public SaldoResponseDTO atualizarSaldos(Long id, SaldoRequestDTO saldoRequestDTO) {
         var saldo = encontrarSaldo(id);
         saldo.atualizarInformacoes(saldoRequestDTO);
+
+        int novasParcelas = saldoRequestDTO.totalParcelas() != null ? saldoRequestDTO.totalParcelas() : 1;
+        boolean podeParcelarExistente = (saldo.getTotalParcelas() == null || saldo.getTotalParcelas() <= 1)
+                && (saldo.getGrupoParcelamento() == null || saldo.getGrupoParcelamento().isBlank());
+
+        if (novasParcelas > 1) {
+            if (Boolean.TRUE.equals(saldo.getIsFixa())) {
+                throw new IllegalArgumentException("Receita fixa não pode ser parcelada. Escolha fixa ou parcelada.");
+            }
+            if (!podeParcelarExistente) {
+                throw new IllegalArgumentException("Esta receita já faz parte de um parcelamento.");
+            }
+
+            String grupo = UUID.randomUUID().toString();
+            saldo.definirParcelamento(1, novasParcelas, grupo);
+            Saldo primeiraSalva = saldoRepository.save(saldo);
+
+            YearMonth baseYm = YearMonth.of(primeiraSalva.getAno(), primeiraSalva.getMes().ordinal() + 1);
+            List<Saldo> futuras = new ArrayList<>(novasParcelas - 1);
+            for (int i = 2; i <= novasParcelas; i++) {
+                YearMonth ym = baseYm.plusMonths(i - 1L);
+                Mes mesParcela = Mes.values()[ym.getMonthValue() - 1];
+                Saldo parcela = new Saldo(
+                        primeiraSalva.getDescricao(),
+                        primeiraSalva.getValor(),
+                        mesParcela,
+                        ym.getYear(),
+                        false,
+                        false
+                );
+                parcela.setUsuario(primeiraSalva.getUsuario());
+                parcela.definirParcelamento(i, novasParcelas, grupo);
+                futuras.add(parcela);
+            }
+            saldoRepository.saveAll(futuras);
+            return paraDTO(primeiraSalva);
+        }
+
         return paraDTO(saldoRepository.save(saldo));
     }
 

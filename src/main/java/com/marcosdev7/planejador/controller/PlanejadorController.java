@@ -79,7 +79,7 @@ public class PlanejadorController {
         return ResponseEntity.ok(planejadorService.projetarProximosMeses(meses));
     }
 
-    @Operation(summary = "Lê arquivo CSV ou OFX e retorna prévia deduplicada")
+    @Operation(summary = "Lê arquivo CSV, OFX ou PDF e retorna prévia deduplicada")
     @PostMapping("/importar/preview")
     public ResponseEntity<List<ItemImportadoPreviewDTO>> previewArquivo(@RequestParam("file") MultipartFile file) {
         return ResponseEntity.ok(extratoImportadorService.gerarPreviewArquivo(file));

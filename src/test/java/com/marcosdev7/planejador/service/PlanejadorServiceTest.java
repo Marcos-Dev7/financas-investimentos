@@ -135,4 +135,28 @@ class PlanejadorServiceTest {
         assertThat(projecao.get(1).saldoProjetado()).isEqualByComparingTo("-2500.00");
         assertThat(projecao.get(1).status()).isEqualTo("DEFICIT");
     }
+
+    @Test
+    @DisplayName("Deve manter projeção de receitas e despesas fixas até o 12º mês")
+    void deveProjetarPorDozeMesesCompletos() {
+        PlanejadorService serviceFixo = new PlanejadorService(orcamentoRepository, metaRepository, despesaRepository, saldoRepository, despesaService, saldoService) {
+            @Override
+            protected YearMonth obterMesAnoAtual() {
+                return YearMonth.of(2026, 12);
+            }
+        };
+
+        when(saldoService.somarPreviaReceitasFixasMes(any(Mes.class), any(Integer.class))).thenReturn(new BigDecimal("4000.00"));
+        when(despesaService.somarPreviasFixasMes(any(Mes.class), any(Integer.class))).thenReturn(new BigDecimal("2500.00"));
+
+        List<ProjecaoMesResponseDTO> projecao = serviceFixo.projetarProximosMeses(12);
+
+        assertThat(projecao).hasSize(12);
+        ProjecaoMesResponseDTO mes12 = projecao.get(11);
+        assertThat(mes12.mes()).isEqualTo(Mes.NOVEMBRO);
+        assertThat(mes12.ano()).isEqualTo(2027);
+        assertThat(mes12.receitasPrevistas()).isEqualByComparingTo("4000.00");
+        assertThat(mes12.previasFixas()).isEqualByComparingTo("2500.00");
+        assertThat(mes12.saldoProjetado()).isEqualByComparingTo("1500.00");
+    }
 }

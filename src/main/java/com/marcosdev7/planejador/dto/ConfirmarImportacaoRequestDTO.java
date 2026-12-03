@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 
 public record ConfirmarImportacaoRequestDTO(
-        @NotBlank @Pattern(regexp = "CSV|OFX|PLUGGY")
+        @NotBlank @Pattern(regexp = "CSV|OFX|PDF|PLUGGY")
         String origem,
         @NotEmpty @Size(max = 500)
         List<@Valid ConfirmarImportacaoItemDTO> itens

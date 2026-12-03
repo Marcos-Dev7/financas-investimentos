@@ -287,4 +287,45 @@ class SaldoServiceTest {
         assertThat(previas.getFirst().valor()).isEqualByComparingTo("5000.00");
         assertThat(previas.getFirst().isFixa()).isTrue();
     }
+
+    @Test
+    @DisplayName("Deve permitir parcelar uma receita única já cadastrada ao editar")
+    @SuppressWarnings("unchecked")
+    void deveConverterReceitaExistenteEmParcelasAoEditar() {
+        Saldo existente = new Saldo("Dívida Joice", new BigDecimal("435.00"), Mes.DEZEMBRO, 2026, false, false);
+        existente.setUsuario(usuarioPadrao);
+        SaldoRequestDTO dto = new SaldoRequestDTO(
+                "Dívida Joice",
+                new BigDecimal("435.00"),
+                Mes.DEZEMBRO,
+                2026,
+                false,
+                false,
+                3
+        );
+        when(saldoRepository.findByIdAndUsuarioId(10L, 1L)).thenReturn(Optional.of(existente));
+        when(saldoRepository.save(any(Saldo.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(saldoRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+
+        SaldoResponseDTO primeira = saldoService.atualizarSaldos(10L, dto);
+
+        assertThat(primeira.parcelaAtual()).isEqualTo(1);
+        assertThat(primeira.totalParcelas()).isEqualTo(3);
+        assertThat(primeira.grupoParcelamento()).isNotBlank();
+
+        ArgumentCaptor<List<Saldo>> captor = ArgumentCaptor.forClass(List.class);
+        verify(saldoRepository).saveAll(captor.capture());
+        List<Saldo> futuras = captor.getValue();
+        assertThat(futuras).hasSize(2);
+        assertThat(futuras.get(0).getMes()).isEqualTo(Mes.JANEIRO);
+        assertThat(futuras.get(0).getAno()).isEqualTo(2027);
+        assertThat(futuras.get(0).getParcelaAtual()).isEqualTo(2);
+        assertThat(futuras.get(1).getMes()).isEqualTo(Mes.FEVEREIRO);
+        assertThat(futuras.get(1).getAno()).isEqualTo(2027);
+        assertThat(futuras.get(1).getParcelaAtual()).isEqualTo(3);
+        assertThat(futuras).allSatisfy(p -> {
+            assertThat(p.getGrupoParcelamento()).isEqualTo(primeira.grupoParcelamento());
+            assertThat(p.getIsRecebida()).isFalse();
+        });
+    }
 }
