@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=4.7';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=4.7';
+} from './state.js?v=4.8';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=4.8';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -45,7 +45,7 @@ import {
     inicializarEntradaHero,
     inicializarSpotlightCards
 } from './reactbits.js?v=4.0';
-import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=4.7';
+import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=4.8';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS

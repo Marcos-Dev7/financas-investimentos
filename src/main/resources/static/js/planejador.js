@@ -1,5 +1,5 @@
-import { MESES_LABEL, state } from './state.js?v=4.7';
-import { apiFetch } from './api.js?v=4.7';
+import { MESES_LABEL, state } from './state.js?v=4.8';
+import { apiFetch } from './api.js?v=4.8';
 import {
     ICON_SVG,
     confirmarAcaoDestrutiva,
@@ -313,6 +313,8 @@ export function inicializarPlanejador(onDadosImportados) {
         renderizarInvestimentosPluggy(pluggyInvestimentosCache);
     });
 }
+
+export async function carregarPlanejador() {
     if (!state.token) return;
     await Promise.all([
         carregarResumoOrcamento(),
