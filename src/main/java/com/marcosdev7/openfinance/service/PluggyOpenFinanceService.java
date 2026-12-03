@@ -2,6 +2,9 @@ package com.marcosdev7.openfinance.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.marcosdev7.financas.domain.Despesa;
+import com.marcosdev7.financas.domain.Mes;
+import com.marcosdev7.financas.repository.DespesaRepository;
 import com.marcosdev7.openfinance.dto.ConexaoPluggyDTO;
 import com.marcosdev7.openfinance.dto.ContaPluggyDTO;
 import com.marcosdev7.openfinance.dto.InvestimentoPluggyDTO;
@@ -16,6 +19,7 @@ import com.marcosdev7.usuarios.domain.Usuario;
 import com.marcosdev7.usuarios.service.AuthService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -54,6 +58,9 @@ public class PluggyOpenFinanceService {
 
     private final TransacaoImportadaRepository transacaoImportadaRepository;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Autowired(required = false)
+    private DespesaRepository despesaRepository;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(8))
             .build();
@@ -341,6 +348,15 @@ public class PluggyOpenFinanceService {
                 String catPluggy = tx.path("category").asText("");
                 String categoriaFinal = mapearCategoriaPluggy(descLimpa, catPluggy);
 
+                JsonNode paymentData = tx.path("paymentData");
+                String contraparte = paymentData.path("receiver").path("name").asText("") + " "
+                        + paymentData.path("payer").path("name").asText("");
+                String docPayer = paymentData.path("payer").path("documentNumber").path("value").asText("").replaceAll("\\D", "");
+                String docReceiver = paymentData.path("receiver").path("documentNumber").path("value").asText("").replaceAll("\\D", "");
+                boolean mesmoDocumento = !docPayer.isBlank() && docPayer.equals(docReceiver);
+                boolean transfInterna = mesmoDocumento
+                        || ExtratoImportadorService.ehTransferenciaPropria(usuario, descLimpa + " " + contraparte);
+
                 preview.add(new ItemImportadoPreviewDTO(
                         txId,
                         "PLUGGY",
@@ -349,7 +365,10 @@ public class PluggyOpenFinanceService {
                         isReceita ? "RECEITA" : "DESPESA",
                         dataLanc,
                         categoriaFinal,
-                        false
+                        false,
+                        transfInterna,
+                        null,
+                        null
                 ));
             }
 
@@ -373,18 +392,42 @@ public class PluggyOpenFinanceService {
 
         List<String> ids = preview.stream().map(ItemImportadoPreviewDTO::externalTxId).toList();
         Set<String> jaImportados = transacaoImportadaRepository.findExistingExternalIds(usuario.getId(), "PLUGGY", ids);
+        Map<String, List<Despesa>> cacheDespesas = new HashMap<>();
 
         return preview.stream()
-                .map(item -> new ItemImportadoPreviewDTO(
-                        item.externalTxId(),
-                        item.origem(),
-                        item.descricao(),
-                        item.valor(),
-                        item.tipo(),
-                        item.data(),
-                        item.categoriaSugerida(),
-                        jaImportados.contains(item.externalTxId())
-                ))
+                .map(item -> {
+                    boolean jaImp = jaImportados.contains(item.externalTxId());
+                    Long conciliarId = null;
+                    String conciliarDesc = null;
+                    if (!jaImp && !item.transferenciaInterna() && "DESPESA".equals(item.tipo()) && item.data() != null && despesaRepository != null) {
+                        Mes mesItem = Mes.values()[item.data().getMonthValue() - 1];
+                        int anoItem = item.data().getYear();
+                        List<Despesa> doMes = cacheDespesas.computeIfAbsent(mesItem.name() + "|" + anoItem, k ->
+                                Optional.ofNullable(despesaRepository.findByMesAndAnoAndUsuarioId(mesItem, anoItem, usuario.getId())).orElse(List.of())
+                        );
+                        for (Despesa d : doMes) {
+                            if (!Boolean.TRUE.equals(d.getIsPaga()) && d.getValor() != null
+                                    && d.getValor().subtract(item.valor()).abs().compareTo(new BigDecimal("0.05")) <= 0) {
+                                conciliarId = d.getId();
+                                conciliarDesc = d.getDescricao() + " (R$ " + String.format(Locale.ROOT, "%.2f", d.getValor()).replace(".", ",") + ")";
+                                break;
+                            }
+                        }
+                    }
+                    return new ItemImportadoPreviewDTO(
+                            item.externalTxId(),
+                            item.origem(),
+                            item.descricao(),
+                            item.valor(),
+                            item.tipo(),
+                            item.data(),
+                            item.categoriaSugerida(),
+                            jaImp,
+                            item.transferenciaInterna(),
+                            conciliarId,
+                            conciliarDesc
+                    );
+                })
                 .toList();
     }
 
@@ -713,13 +756,10 @@ public class PluggyOpenFinanceService {
     }
 
     private boolean isUsuarioAutorizado(Usuario usuario) {
-        if (!isModuloConfigurado() || usuario == null || usuario.getEmail() == null) {
+        if (!isModuloConfigurado()) {
             return false;
         }
-        if (!Boolean.TRUE.equals(usuario.getEmailVerificado())) {
-            return false;
-        }
-        return usuario.getEmail().trim().equalsIgnoreCase(pluggyAllowedEmail.trim());
+        return AuthService.isContaProEfetiva(usuario, pluggyAllowedEmail);
     }
 
     private void exigirAcessoAutorizado(Usuario usuario) {

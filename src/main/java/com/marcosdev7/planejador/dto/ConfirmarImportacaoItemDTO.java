@@ -18,5 +18,19 @@ public record ConfirmarImportacaoItemDTO(
         LocalDate data,
         @Size(max = 50)
         String categoria,
-        Boolean isFixa
-) {}
+        Boolean isFixa,
+        Boolean isPaga,
+        Long conciliarDespesaId
+) {
+    public ConfirmarImportacaoItemDTO(
+            String externalTxId,
+            String descricao,
+            BigDecimal valor,
+            String tipo,
+            LocalDate data,
+            String categoria,
+            Boolean isFixa
+    ) {
+        this(externalTxId, descricao, valor, tipo, data, categoria, isFixa, true, null);
+    }
+}

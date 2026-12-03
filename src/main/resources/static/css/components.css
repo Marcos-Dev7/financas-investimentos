@@ -2100,6 +2100,62 @@
     color: var(--text-secondary);
 }
 
+.badge-pro {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.1rem 0.45rem;
+    border-radius: var(--radius-pill);
+    background-color: var(--accent-soft);
+    border: 1px solid var(--accent-border);
+    color: var(--accent-secondary);
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-left: auto;
+}
+
+.inv-alerts-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.inv-alert-item {
+    padding: var(--space-3);
+    background-color: var(--bg-control);
+    border-left: 3px solid var(--accent-primary);
+    border-radius: var(--radius-sm);
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+}
+
+.inv-strategy-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin-bottom: var(--space-3);
+}
+
+.inv-plan-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: var(--space-3);
+}
+
+.inv-aporte-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+}
+
+.inv-aporte-bar .form-group {
+    flex: 1 1 220px;
+    margin-bottom: 0;
+}
+
 .planner-inline-form .form-group,
 .planner-goal-form .form-group,
 .planner-upload-form .form-group,
@@ -2194,7 +2250,8 @@
         grid-template-columns: 1fr;
     }
 
-    .pluggy-kpis-grid {
+    .pluggy-kpis-grid,
+    .inv-strategy-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 

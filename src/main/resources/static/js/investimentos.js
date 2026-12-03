@@ -1,0 +1,187 @@
+import { state } from './state.js?v=4.9';
+import { apiFetch } from './api.js?v=4.9';
+import { escapeHtml, formatCurrency, showToast } from './ui.js?v=4.9';
+
+let ultimoResumoInvestimentos = null;
+
+export function inicializarInvestimentos() {
+    document.getElementById('btnAtualizarInvestimentos')?.addEventListener('click', () => {
+        const val = Number(document.getElementById('inputAporteMensal')?.value || 0);
+        carregarInvestimentos(val > 0 ? val : null);
+    });
+
+    document.getElementById('btnSimularAporte')?.addEventListener('click', () => {
+        const val = Number(document.getElementById('inputAporteMensal')?.value || 0);
+        if (!Number.isFinite(val) || val <= 0) {
+            showToast('Informe um valor positivo para simular o aporte do mês.', 'error');
+            return;
+        }
+        carregarInvestimentos(val);
+    });
+
+    document.getElementById('btnUsarSobraLivre')?.addEventListener('click', () => {
+        const sobra = Number(state.resumo?.saldoDisponivel || 0);
+        if (sobra <= 0) {
+            showToast('Sua sobra prevista no mês atual não está positiva. Digite um valor manual.', 'error');
+            return;
+        }
+        const input = document.getElementById('inputAporteMensal');
+        if (input) input.value = sobra.toFixed(2);
+        carregarInvestimentos(sobra);
+    });
+
+    document.getElementById('formEstrategiaCarteira')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = {
+            mesesReserva: Number(document.getElementById('estMesesReserva').value),
+            pctLiquidez: Number(document.getElementById('estPctLiquidez').value),
+            pctTesouro: Number(document.getElementById('estPctTesouro').value),
+            pctFiis: Number(document.getElementById('estPctFiis').value),
+            pctAcoes: Number(document.getElementById('estPctAcoes').value),
+            tickersMonitorados: document.getElementById('estTickersMonitorados').value.trim()
+        };
+        const soma = payload.pctLiquidez + payload.pctTesouro + payload.pctFiis + payload.pctAcoes;
+        if (soma !== 100) {
+            showToast(`A soma dos pesos precisa dar 100% (atualmente está em ${soma}%).`, 'error');
+            return;
+        }
+        const btn = document.getElementById('btnSalvarEstrategia');
+        btn.disabled = true;
+        try {
+            const dados = await apiFetch('/investimentos/estrategia', {
+                method: 'PUT',
+                body: JSON.stringify(payload)
+            });
+            renderizarCarteiraInvestimentos(dados);
+            showToast('Estratégia de carteira salva e recalculada!');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            btn.disabled = false;
+        }
+    });
+}
+
+export async function carregarInvestimentos(aporteOpcional = null) {
+    if (!state.token || state.user?.plano !== 'PRO') return;
+    const btn = document.getElementById('btnAtualizarInvestimentos');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Consultando mercado...';
+    }
+    try {
+        const query = aporteOpcional ? `?aporte=${encodeURIComponent(aporteOpcional)}` : '';
+        const dados = await apiFetch(`/investimentos/resumo${query}`);
+        if (dados) {
+            renderizarCarteiraInvestimentos(dados);
+        }
+    } catch (err) {
+        showToast(err.message, 'error');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Atualizar Mercado & Carteira';
+        }
+    }
+}
+
+function renderizarCarteiraInvestimentos(d) {
+    ultimoResumoInvestimentos = d;
+
+    const ind = d.indicadores || {};
+    document.getElementById('invSelicValor').textContent = ind.selicMetaAnual != null ? `${Number(ind.selicMetaAnual).toFixed(2)}% a.a.` : 'Indisp.';
+    document.getElementById('invCdiValor').textContent = ind.cdiAnual != null ? `${Number(ind.cdiAnual).toFixed(2)}% a.a.` : 'Indisp.';
+    document.getElementById('invIpcaValor').textContent = ind.ipcaMensal != null ? `${Number(ind.ipcaMensal).toFixed(2)}% mês` : 'Indisp.';
+    document.getElementById('invSaldoTotalValor').textContent = formatCurrency(d.saldoTotalCarteira || 0);
+
+    const pctRes = Math.min(100, Math.round(Number(d.pctReservaCdb || 0)));
+    document.getElementById('invReservaTexto').textContent = `${formatCurrency(d.reservaAtualCdb || 0)} de ${formatCurrency(d.reservaIdealCdb || 0)} (${pctRes}%)`;
+    document.getElementById('invReservaMetaHint').textContent = Number(d.gastoFixoMensal || 0) > 0
+        ? `${d.mesesReserva} meses × ${formatCurrency(d.gastoFixoMensal)} de despesas fixas`
+        : 'Cadastre despesas fixas no Painel para calcular a reserva ideal';
+    const barReserva = document.getElementById('invReservaProgressBar');
+    if (barReserva) barReserva.style.width = `${pctRes}%`;
+
+    const inputAporte = document.getElementById('inputAporteMensal');
+    if (inputAporte && !inputAporte.value && d.aporteConsiderado) {
+        inputAporte.value = Number(d.aporteConsiderado).toFixed(2);
+    }
+
+    document.getElementById('estMesesReserva').value = d.mesesReserva ?? 6;
+    document.getElementById('estPctLiquidez').value = d.pctLiquidez ?? 40;
+    document.getElementById('estPctTesouro').value = d.pctTesouro ?? 25;
+    document.getElementById('estPctFiis').value = d.pctFiis ?? 20;
+    document.getElementById('estPctAcoes').value = d.pctAcoes ?? 15;
+    document.getElementById('estTickersMonitorados').value = d.tickersMonitorados || '';
+
+    const alertasEl = document.getElementById('listaAlertasInvestimentos');
+    if (alertasEl) {
+        const alertas = d.alertas || [];
+        alertasEl.innerHTML = alertas.length === 0
+            ? '<div class="empty-state-sm">Nenhum alerta no momento.</div>'
+            : alertas.map(a => `<div class="inv-alert-item">${escapeHtml(a)}</div>`).join('');
+    }
+
+    const tbodyClasses = document.getElementById('tbodyAlocacaoClasses');
+    if (tbodyClasses) {
+        tbodyClasses.innerHTML = (d.classes || []).map(c => {
+            const desvio = Number(c.desvioPct || 0);
+            const cls = desvio < -4 ? 'text-danger' : (desvio > 4 ? 'text-healthy' : '');
+            const sinal = desvio > 0 ? `+${desvio.toFixed(1)}` : desvio.toFixed(1);
+            return `
+                <tr>
+                    <td data-label="Classe"><strong>${escapeHtml(c.nome)}</strong></td>
+                    <td data-label="Saldo Atual" class="text-right tabular">${formatCurrency(c.saldoAtual)}</td>
+                    <td data-label="Atual (%)" class="text-right tabular">${Number(c.pctAtual || 0).toFixed(1)}%</td>
+                    <td data-label="Alvo (%)" class="text-right tabular">${c.pctAlvo}%</td>
+                    <td data-label="Desvio" class="text-right tabular ${cls}"><strong>${sinal} p.p.</strong></td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    const planoEl = document.getElementById('listaPlanoAporte');
+    if (planoEl) {
+        const plano = d.planoAporteMensal || [];
+        planoEl.innerHTML = plano.length === 0
+            ? '<div class="empty-state-sm">Defina um aporte acima para gerar o plano mensal de compra.</div>'
+            : plano.map(item => `
+                <article class="income-item rb-spotlight">
+                    <div class="income-top">
+                        <div class="income-info">
+                            <h4>${escapeHtml(item.titulo)}</h4>
+                            <span class="income-meta">${escapeHtml(item.classe)}${item.cotasEstimadas != null ? ` • ~${item.cotasEstimadas} cota(s)` : ''}</span>
+                        </div>
+                        <span class="income-val">${formatCurrency(item.valorSugerido)}</span>
+                    </div>
+                    <p class="panel-subtitle">${escapeHtml(item.motivo)}</p>
+                </article>
+            `).join('');
+    }
+
+    const tbodyRadar = document.getElementById('tbodyRadarMercado');
+    if (tbodyRadar) {
+        const radar = d.radarMercado || [];
+        tbodyRadar.innerHTML = radar.length === 0
+            ? '<tr><td colspan="6" class="empty-state">Nenhuma cotação obtida no momento. Tente atualizar novamente em instantes.</td></tr>'
+            : radar.map(r => {
+                const var52 = r.variacao52SemPct != null ? `${Number(r.variacao52SemPct).toFixed(1)}%` : '—';
+                const dyOuTaxa = r.classe === 'Tesouro Direto'
+                    ? `${Number(r.dividendYield12m || 0).toFixed(2)}% a.a.`
+                    : (Number(r.dividendYield12m || 0) > 0 ? `${Number(r.dividendYield12m).toFixed(2)}%` : '—');
+                const sinalCls = r.sinal?.includes('Desconto') || r.sinal?.includes('atrativa')
+                    ? 'badge-paga'
+                    : (r.sinal?.includes('máxima') ? 'badge-parcela' : 'badge-neutral');
+                return `
+                    <tr>
+                        <td data-label="Ativo"><strong>${escapeHtml(r.ticker)}</strong></td>
+                        <td data-label="Classe">${escapeHtml(r.classe)}</td>
+                        <td data-label="Preço Unit." class="text-right tabular">${formatCurrency(r.precoAtual || 0)}</td>
+                        <td data-label="vs Máx. 52s" class="text-right tabular">${var52}</td>
+                        <td data-label="DY / Taxa" class="text-right tabular">${dyOuTaxa}</td>
+                        <td data-label="Sinal"><span class="badge ${sinalCls}">${escapeHtml(r.sinal || 'Em linha')}</span></td>
+                    </tr>
+                `;
+            }).join('');
+    }
+}

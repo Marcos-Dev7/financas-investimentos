@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=4.7">
-    <link rel="stylesheet" href="/css/layout.css?v=4.7">
-    <link rel="stylesheet" href="/css/components.css?v=4.7">
-    <link rel="stylesheet" href="/css/reactbits.css?v=4.7">
+    <link rel="stylesheet" href="/css/tokens.css?v=4.9">
+    <link rel="stylesheet" href="/css/layout.css?v=4.9">
+    <link rel="stylesheet" href="/css/components.css?v=4.9">
+    <link rel="stylesheet" href="/css/reactbits.css?v=4.9">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -361,6 +361,11 @@
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
                             <span>Planejador</span>
                         </button>
+                        <button type="button" class="nav-link hidden" id="navInvestimentosBtn">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                            <span>Investimentos</span>
+                            <span class="badge-pro">PRO</span>
+                        </button>
                         <button type="button" class="nav-link hidden" id="navFamiliaBtn">
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                             <span>Família</span>
@@ -404,7 +409,10 @@
                             <img id="userAvatarImg" src="" alt="" class="avatar-img hidden">
                         </div>
                         <div class="user-info">
-                            <strong id="userNameDisplay">Usuário</strong>
+                            <div class="action-group">
+                                <strong id="userNameDisplay">Usuário</strong>
+                                <span class="badge-pro hidden" id="sidebarBadgePro">PRO</span>
+                            </div>
                             <span id="userEmailDisplay">email@dominio.com</span>
                         </div>
                     </button>
@@ -1319,7 +1327,7 @@
                                         <tr>
                                             <th>Importar</th>
                                             <th>Data</th>
-                                            <th>Descrição</th>
+                                            <th>Descrição & Conciliação</th>
                                             <th>Tipo</th>
                                             <th>Categoria</th>
                                             <th class="text-right">Valor</th>
@@ -1329,6 +1337,157 @@
                                 </table>
                             </div>
                         </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==========================================
+                 VIEW 5: INVESTIMENTOS & BALANCEADOR INTELIGENTE (PRO)
+                 ========================================== -->
+            <section id="investmentsView" class="hidden" aria-label="Investimentos e Balanceamento de Carteira">
+                <div class="panel planner-hero-card">
+                    <div class="panel-header">
+                        <div>
+                            <div class="action-group">
+                                <h2>Investimentos &amp; Mercado</h2>
+                                <span class="badge-pro">PRO</span>
+                            </div>
+                            <p class="panel-subtitle">Carteira Open Finance combinada com Banco Central (Selic/CDI/IPCA), Tesouro Direto e cotações B3</p>
+                        </div>
+                        <button type="button" class="btn btn-primary btn-sm" id="btnAtualizarInvestimentos">Atualizar Mercado &amp; Carteira</button>
+                    </div>
+
+                    <div class="pluggy-kpis-grid">
+                        <div class="stat-card">
+                            <span class="stat-label">Selic Meta</span>
+                            <strong class="stat-value tabular" id="invSelicValor">--</strong>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label">CDI Anual (BCB)</span>
+                            <strong class="stat-value tabular text-healthy" id="invCdiValor">--</strong>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label">IPCA (Último mês)</span>
+                            <strong class="stat-value tabular" id="invIpcaValor">--</strong>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label">Carteira Monitorada</span>
+                            <strong class="stat-value tabular text-healthy" id="invSaldoTotalValor">R$ 0,00</strong>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <h3>Reserva de Emergência em CDB &amp; Alertas</h3>
+                            <p class="panel-subtitle" id="invReservaMetaHint">Baseado nos seus gastos fixos mensais do Painel</p>
+                        </div>
+                        <strong class="tabular" id="invReservaTexto">R$ 0,00 de R$ 0,00</strong>
+                    </div>
+                    <div class="progress-wrap progress-lg" style="margin-bottom: var(--space-4);">
+                        <div class="progress-bar" id="invReservaProgressBar" style="width: 0%;"></div>
+                    </div>
+                    <div id="listaAlertasInvestimentos" class="inv-alerts-list"></div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <h3>Plano de Compra Mensal &amp; Balanceamento</h3>
+                            <p class="panel-subtitle">Calcula o quanto deixar em CDB e quais ativos comprar sem vender nada</p>
+                        </div>
+                    </div>
+                    <div class="inv-aporte-bar">
+                        <div class="form-group">
+                            <label for="inputAporteMensal">Quanto deseja aportar este mês (R$)</label>
+                            <input type="number" id="inputAporteMensal" min="1" step="0.01" placeholder="Ex.: 800.00">
+                        </div>
+                        <button type="button" class="btn btn-outline" id="btnUsarSobraLivre">Usar minha Sobra Livre</button>
+                        <button type="button" class="btn btn-pay" id="btnSimularAporte">Calcular Plano</button>
+                    </div>
+                    <div id="listaPlanoAporte" class="inv-plan-grid"></div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <h3>Alocação Atual vs Carteira-Alvo</h3>
+                            <p class="panel-subtitle">Ajuste seus percentuais ideais, meses de reserva e ativos B3 monitorados</p>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive" style="margin-bottom: var(--space-4);">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Classe</th>
+                                    <th class="text-right">Saldo Atual</th>
+                                    <th class="text-right">Atual (%)</th>
+                                    <th class="text-right">Alvo (%)</th>
+                                    <th class="text-right">Desvio</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyAlocacaoClasses"></tbody>
+                        </table>
+                    </div>
+
+                    <form id="formEstrategiaCarteira">
+                        <div class="inv-strategy-grid">
+                            <div class="form-group">
+                                <label for="estMesesReserva">Meses Reserva CDB</label>
+                                <input type="number" id="estMesesReserva" min="1" max="24" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="estPctLiquidez">% Liquidez / CDB</label>
+                                <input type="number" id="estPctLiquidez" min="0" max="100" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="estPctTesouro">% Tesouro Direto</label>
+                                <input type="number" id="estPctTesouro" min="0" max="100" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="estPctFiis">% FIIs</label>
+                                <input type="number" id="estPctFiis" min="0" max="100" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="estPctAcoes">% Ações / ETFs</label>
+                                <input type="number" id="estPctAcoes" min="0" max="100" required>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label for="estTickersMonitorados">Ativos B3 monitorados (separados por vírgula)</label>
+                                <input type="text" id="estTickersMonitorados" maxlength="300" placeholder="MXRF11,HGLG11,ITUB4,BBAS3,IVVB11">
+                            </div>
+                            <div class="form-group" style="justify-content: flex-end;">
+                                <button type="submit" class="btn btn-primary" id="btnSalvarEstrategia">Salvar Estratégia</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <h3>Radar de Mercado (B3 &amp; Tesouro Direto)</h3>
+                            <p class="panel-subtitle">Preços, desconto frente à máxima de 52 semanas, proventos 12m e taxas do Tesouro</p>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Ativo / Título</th>
+                                    <th>Classe</th>
+                                    <th class="text-right">Preço Unit.</th>
+                                    <th class="text-right">vs Máx. 52s</th>
+                                    <th class="text-right">DY / Taxa</th>
+                                    <th>Sinal</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyRadarMercado"></tbody>
+                        </table>
                     </div>
                 </div>
             </section>
@@ -1357,6 +1516,10 @@
                 <button type="button" class="mobile-nav-item" id="mobileNavPlannerBtn" data-mobile-nav="planner">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
                     <span>Planejar</span>
+                </button>
+                <button type="button" class="mobile-nav-item hidden" id="mobileNavInvestimentosBtn" data-mobile-nav="investments">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                    <span>Investir</span>
                 </button>
                 <button type="button" class="mobile-nav-item hidden" id="mobileNavFamiliaBtn" data-mobile-nav="familia">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -1603,6 +1766,6 @@
 
     <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=4.8"></script>
+    <script type="module" src="/js/main.js?v=4.9"></script>
 </body>
 </html>

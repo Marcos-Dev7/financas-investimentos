@@ -1,5 +1,5 @@
-import { MESES_LABEL, state } from './state.js?v=4.8';
-import { apiFetch } from './api.js?v=4.8';
+import { MESES_LABEL, state } from './state.js?v=4.9';
+import { apiFetch } from './api.js?v=4.9';
 import {
     ICON_SVG,
     confirmarAcaoDestrutiva,
@@ -186,13 +186,15 @@ export function inicializarPlanejador(onDadosImportados) {
     document.getElementById('btnConfirmarImportacao')?.addEventListener('click', async () => {
         const selecionados = [];
         document.querySelectorAll('#tbodyPreviewImportacao tr[data-idx]').forEach(tr => {
-            const chk = tr.querySelector('input[type="checkbox"]');
+            const chk = tr.querySelector('input[data-field="selecionar"]');
             if (!chk?.checked) return;
             const idx = Number(tr.dataset.idx);
             const base = previewItensAtual[idx];
             if (!base) return;
             const catInput = tr.querySelector('input[data-field="categoria"]');
             const tipoSel = tr.querySelector('select[data-field="tipo"]');
+            const chkConciliar = tr.querySelector('input[data-field="conciliar"]');
+            const conciliarId = chkConciliar?.checked && base.despesaConciliavelId ? base.despesaConciliavelId : null;
             selecionados.push({
                 externalTxId: base.externalTxId,
                 descricao: base.descricao,
@@ -200,7 +202,9 @@ export function inicializarPlanejador(onDadosImportados) {
                 tipo: tipoSel?.value || base.tipo,
                 data: base.data,
                 categoria: catInput?.value.trim() || base.categoriaSugerida || 'Outros',
-                isFixa: false
+                isFixa: false,
+                isPaga: true,
+                conciliarDespesaId: conciliarId
             });
         });
 
@@ -496,30 +500,39 @@ function renderizarPreviewImportacao() {
     }
 
     wrap.classList.remove('hidden');
-    tbody.innerHTML = previewItensAtual.map((item, idx) => `
-        <tr data-idx="${idx}" class="${item.jaImportado ? 'row-previa' : ''}">
+    tbody.innerHTML = previewItensAtual.map((item, idx) => {
+        const desabilitar = Boolean(item.jaImportado);
+        const marcado = !desabilitar && !item.transferenciaInterna;
+        const conciliavelHtml = !desabilitar && item.despesaConciliavelId
+            ? `<label class="checkbox-inline" style="margin-top:4px;"><input type="checkbox" data-field="conciliar" checked><span>Dar baixa na pendente: <strong>${escapeHtml(item.despesaConciliavelDesc || '')}</strong></span></label>`
+            : '';
+        return `
+        <tr data-idx="${idx}" class="${desabilitar || item.transferenciaInterna ? 'row-previa' : ''}">
             <td data-label="Importar">
-                <input type="checkbox" ${item.jaImportado ? 'disabled' : 'checked'} aria-label="Selecionar ${escapeHtml(item.descricao)}">
+                <input type="checkbox" data-field="selecionar" ${desabilitar ? 'disabled' : (marcado ? 'checked' : '')} aria-label="Selecionar ${escapeHtml(item.descricao)}">
             </td>
             <td data-label="Data">${escapeHtml(isoToBrDate(item.data))}</td>
-            <td data-label="Descrição">
+            <td data-label="Descrição & Conciliação">
                 <div class="desc-cell">
                     <strong>${escapeHtml(item.descricao)}</strong>
                     ${item.jaImportado ? '<small class="text-muted">Já importado anteriormente (será ignorado)</small>' : ''}
+                    ${item.transferenciaInterna && !item.jaImportado ? '<span class="badge badge-parcela">Transferência própria (desmarcada para não duplicar)</span>' : ''}
+                    ${conciliavelHtml}
                 </div>
             </td>
             <td data-label="Tipo">
-                <select class="planner-cell-control" data-field="tipo" ${item.jaImportado ? 'disabled' : ''}>
+                <select class="planner-cell-control" data-field="tipo" ${desabilitar ? 'disabled' : ''}>
                     <option value="DESPESA" ${item.tipo === 'DESPESA' ? 'selected' : ''}>Despesa</option>
                     <option value="RECEITA" ${item.tipo === 'RECEITA' ? 'selected' : ''}>Receita</option>
                 </select>
             </td>
             <td data-label="Categoria">
-                <input class="planner-cell-control" type="text" data-field="categoria" list="listaCategorias" value="${escapeHtml(item.categoriaSugerida || 'Outros')}" ${item.jaImportado ? 'disabled' : ''}>
+                <input class="planner-cell-control" type="text" data-field="categoria" list="listaCategorias" value="${escapeHtml(item.categoriaSugerida || 'Outros')}" ${desabilitar ? 'disabled' : ''}>
             </td>
             <td data-label="Valor" class="text-right tabular"><strong>${formatCurrency(item.valor)}</strong></td>
         </tr>
-    `).join('');
+    `;
+    }).join('');
 }
 
 function renderizarConexoesPluggy(conexoes) {

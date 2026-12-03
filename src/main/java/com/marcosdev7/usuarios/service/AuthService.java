@@ -8,6 +8,7 @@ import com.marcosdev7.usuarios.validation.ValidadorSenha;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -43,6 +44,9 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
     private final EmailService emailService;
+
+    @Value("${app.pluggy.allowed-email:}")
+    private String pluggyAllowedEmail;
     private final TotpService totpService;
 
     @Transactional
@@ -302,7 +306,20 @@ public class AuthService {
         }
     }
 
+    public static boolean isContaProEfetiva(Usuario usuario, String ownerEmailConfigurado) {
+        if (usuario == null || !Boolean.TRUE.equals(usuario.getEmailVerificado())) {
+            return false;
+        }
+        if (usuario.isPro()) {
+            return true;
+        }
+        return ownerEmailConfigurado != null && !ownerEmailConfigurado.isBlank()
+                && usuario.getEmail() != null
+                && usuario.getEmail().trim().equalsIgnoreCase(ownerEmailConfigurado.trim());
+    }
+
     private UsuarioResponseDTO paraUsuarioResponse(Usuario usuario) {
+        String planoEfetivo = isContaProEfetiva(usuario, pluggyAllowedEmail) ? "PRO" : "FREE";
         return new UsuarioResponseDTO(
                 usuario.getId(),
                 usuario.getNome(),
@@ -312,7 +329,8 @@ public class AuthService {
                 usuario.getTelefone(),
                 usuario.getEmailRecuperacao(),
                 Boolean.TRUE.equals(usuario.getDoisFatoresAtivo()),
-                usuario.getTipoDoisFatores()
+                usuario.getTipoDoisFatores(),
+                planoEfetivo
         );
     }
 

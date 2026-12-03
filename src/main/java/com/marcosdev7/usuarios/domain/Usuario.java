@@ -82,12 +82,16 @@ public class Usuario implements UserDetails {
     @Column(name = "tentativas_verificacao_email", nullable = false)
     private Integer tentativasVerificacaoEmail = 0;
 
+    @Column(name = "plano", nullable = false, length = 20)
+    private String plano = "FREE";
+
     public Usuario(Long id, String nome, String email, String senha) {
         this.id = id;
         this.nome = nome;
         this.email = email;
         this.senha = senha;
         this.emailVerificado = true;
+        this.plano = "FREE";
     }
 
     public Usuario(String nome, String email, String senha) {
@@ -95,6 +99,7 @@ public class Usuario implements UserDetails {
         this.email = email;
         this.senha = senha;
         this.emailVerificado = false;
+        this.plano = "FREE";
     }
 
     public void definirCodigoVerificacao(String codigo, LocalDateTime expiracao) {
@@ -230,6 +235,14 @@ public class Usuario implements UserDetails {
         this.codigo2Fa = null;
         this.codigo2FaExpiracao = null;
         this.tentativas2Fa = 0;
+    }
+
+    public boolean isPro() {
+        return "PRO".equalsIgnoreCase(this.plano);
+    }
+
+    public void alterarPlano(String novoPlano) {
+        this.plano = "PRO".equalsIgnoreCase(novoPlano) ? "PRO" : "FREE";
     }
 
     @Override

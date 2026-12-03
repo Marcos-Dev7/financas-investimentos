@@ -1,6 +1,7 @@
 package com.marcosdev7.planejador.service;
 
 import com.marcosdev7.financas.domain.Despesa;
+import com.marcosdev7.financas.domain.Mes;
 import com.marcosdev7.financas.domain.Saldo;
 import com.marcosdev7.financas.repository.DespesaRepository;
 import com.marcosdev7.financas.repository.SaldoRepository;
@@ -24,6 +25,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -172,5 +174,37 @@ class ExtratoImportadorServiceTest {
         assertThatThrownBy(() -> service.gerarPreviewArquivo(falso))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("inválido ou corrompido");
+    }
+
+    @Test
+    @DisplayName("Deve detectar transferência própria e conciliar despesa pendente existente ao confirmar importação")
+    void deveDetectarTransferenciaPropriaEConciliarDespesaPendente() {
+        Despesa pendenteInternet = new Despesa(77L, "Internet Fibra", Mes.DEZEMBRO, LocalDate.of(2026, 12, 5), false, true, new BigDecimal("120.00"), "Assinaturas");
+        when(despesaRepository.findByMesAndAnoAndUsuarioId(Mes.DEZEMBRO, 2026, 1L)).thenReturn(List.of(pendenteInternet));
+        when(transacaoImportadaRepository.findExistingExternalIds(eq(1L), eq("CSV"), anyList())).thenReturn(Set.of());
+
+        String csv = "Data;Descrição;Valor\n"
+                + "02/12/2026;Transferência enviada pelo Pix MARCOS DE SOUSA;-45,00\n"
+                + "03/12/2026;PAGAMENTO INTERNET;-120,00\n";
+        MockMultipartFile file = new MockMultipartFile("file", "extrato.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8));
+
+        List<ItemImportadoPreviewDTO> preview = service.gerarPreviewArquivo(file);
+        assertThat(preview).hasSize(2);
+        assertThat(preview.get(0).transferenciaInterna()).isTrue();
+        assertThat(preview.get(1).transferenciaInterna()).isFalse();
+        assertThat(preview.get(1).despesaConciliavelId()).isEqualTo(77L);
+
+        when(transacaoImportadaRepository.findExistingExternalIds(eq(1L), eq("CSV"), anyList())).thenReturn(Set.of());
+        when(despesaRepository.findByIdAndUsuarioId(77L, 1L)).thenReturn(Optional.of(pendenteInternet));
+        when(despesaRepository.save(pendenteInternet)).thenReturn(pendenteInternet);
+
+        ConfirmarImportacaoRequestDTO req = new ConfirmarImportacaoRequestDTO("CSV", List.of(
+                new ConfirmarImportacaoItemDTO("TX-CONC", "PAGAMENTO INTERNET", new BigDecimal("120.00"), "DESPESA", LocalDate.of(2026, 12, 3), "Assinaturas", false, true, 77L)
+        ));
+        ResultadoImportacaoDTO resultado = service.confirmarImportacao(req);
+
+        assertThat(resultado.importados()).isEqualTo(1);
+        assertThat(pendenteInternet.getIsPaga()).isTrue();
+        verify(despesaRepository, times(1)).save(pendenteInternet);
     }
 }

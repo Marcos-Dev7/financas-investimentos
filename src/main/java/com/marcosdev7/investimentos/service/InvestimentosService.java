@@ -1,0 +1,393 @@
+package com.marcosdev7.investimentos.service;
+
+import com.marcosdev7.financas.domain.Despesa;
+import com.marcosdev7.financas.domain.Mes;
+import com.marcosdev7.financas.repository.DespesaRepository;
+import com.marcosdev7.financas.service.CalculoService;
+import com.marcosdev7.investimentos.domain.EstrategiaCarteira;
+import com.marcosdev7.investimentos.dto.*;
+import com.marcosdev7.investimentos.repository.EstrategiaCarteiraRepository;
+import com.marcosdev7.openfinance.dto.InvestimentoPluggyDTO;
+import com.marcosdev7.openfinance.dto.OpenFinanceVisaoDTO;
+import com.marcosdev7.openfinance.service.PluggyOpenFinanceService;
+import com.marcosdev7.usuarios.domain.Usuario;
+import com.marcosdev7.usuarios.service.AuthService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.YearMonth;
+import java.util.*;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class InvestimentosService {
+
+    private static final BigDecimal CEM = new BigDecimal("100");
+    private static final BigDecimal APORTE_PADRAO = new BigDecimal("500.00");
+
+    private final EstrategiaCarteiraRepository estrategiaRepository;
+    private final DespesaRepository despesaRepository;
+    private final CalculoService calculoService;
+    private final PluggyOpenFinanceService pluggyOpenFinanceService;
+    private final MercadoDadosService mercadoDadosService;
+
+    @Value("${app.pluggy.allowed-email:}")
+    private String pluggyAllowedEmail;
+
+    public CarteiraInvestimentosResponseDTO obterResumoCarteira(BigDecimal aporteOpcional) {
+        Usuario usuario = exigirUsuarioPro();
+        EstrategiaCarteira estrategia = estrategiaRepository.findByUsuarioId(usuario.getId())
+                .orElseGet(() -> new EstrategiaCarteira(usuario.getId()));
+
+        YearMonth ym = obterMesAnoAtual();
+        Mes mesAtual = Mes.values()[ym.getMonthValue() - 1];
+        int anoAtual = ym.getYear();
+
+        BigDecimal gastoFixoMensal = Optional.ofNullable(
+                despesaRepository.findByMesAndAnoAndUsuarioId(mesAtual, anoAtual, usuario.getId())
+        ).orElse(List.of()).stream()
+                .filter(d -> Boolean.TRUE.equals(d.getIsFixa()) && d.getValor() != null)
+                .map(Despesa::getValor)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal reservaIdealCdb = gastoFixoMensal.multiply(BigDecimal.valueOf(estrategia.getMesesReserva()))
+                .setScale(2, RoundingMode.HALF_UP);
+
+        BigDecimal aporteConsiderado = resolverAporteMensal(aporteOpcional, mesAtual, anoAtual);
+
+        List<InvestimentoPluggyDTO> ativosPluggy = List.of();
+        BigDecimal saldoEmContas = BigDecimal.ZERO;
+        try {
+            OpenFinanceVisaoDTO visao = pluggyOpenFinanceService.obterVisaoCompleta();
+            if (visao != null) {
+                ativosPluggy = Optional.ofNullable(visao.investimentos()).orElse(List.of());
+                saldoEmContas = Optional.ofNullable(visao.totalSaldoContas()).orElse(BigDecimal.ZERO);
+            }
+        } catch (Exception e) {
+            log.debug("Carteira sem leitura instantânea da Pluggy: {}", e.getMessage());
+        }
+
+        BigDecimal saldoLiquidez = BigDecimal.ZERO;
+        BigDecimal saldoTesouro = BigDecimal.ZERO;
+        BigDecimal saldoFiis = BigDecimal.ZERO;
+        BigDecimal saldoAcoes = BigDecimal.ZERO;
+
+        for (InvestimentoPluggyDTO inv : ativosPluggy) {
+            BigDecimal saldo = inv.saldo() != null ? inv.saldo() : BigDecimal.ZERO;
+            if (saldo.compareTo(BigDecimal.ZERO) <= 0) {
+                continue;
+            }
+            switch (classificarInvestimentoPluggy(inv)) {
+                case "LIQUIDEZ" -> saldoLiquidez = saldoLiquidez.add(saldo);
+                case "TESOURO" -> saldoTesouro = saldoTesouro.add(saldo);
+                case "FIIS" -> saldoFiis = saldoFiis.add(saldo);
+                default -> saldoAcoes = saldoAcoes.add(saldo);
+            }
+        }
+
+        BigDecimal saldoTotalCarteira = saldoLiquidez.add(saldoTesouro).add(saldoFiis).add(saldoAcoes);
+        BigDecimal faltaReservaCdb = reservaIdealCdb.subtract(saldoLiquidez).max(BigDecimal.ZERO);
+        BigDecimal pctReservaCdb = reservaIdealCdb.compareTo(BigDecimal.ZERO) > 0
+                ? saldoLiquidez.multiply(CEM).divide(reservaIdealCdb, 1, RoundingMode.HALF_UP).min(CEM)
+                : BigDecimal.ZERO;
+
+        List<ClasseAlocacaoDTO> classes = List.of(
+                montarClasse("LIQUIDEZ", "CDB & Liquidez Diária", saldoLiquidez, saldoTotalCarteira, estrategia.getPctLiquidez()),
+                montarClasse("TESOURO", "Tesouro Direto", saldoTesouro, saldoTotalCarteira, estrategia.getPctTesouro()),
+                montarClasse("FIIS", "Fundos Imobiliários (FIIs)", saldoFiis, saldoTotalCarteira, estrategia.getPctFiis()),
+                montarClasse("ACOES", "Ações & ETFs B3", saldoAcoes, saldoTotalCarteira, estrategia.getPctAcoes())
+        );
+
+        List<String> tickers = Arrays.stream(estrategia.getTickersMonitorados().split(","))
+                .map(String::trim)
+                .filter(s -> !s.isBlank())
+                .toList();
+
+        IndicadoresMercadoDTO indicadores = Optional.ofNullable(mercadoDadosService.obterIndicadoresBcb())
+                .orElse(new IndicadoresMercadoDTO(null, null, null, null));
+        List<AtivoMercadoDTO> radarMercado = Optional.ofNullable(mercadoDadosService.obterRadarMercado(tickers))
+                .orElse(List.of());
+
+        List<SugestaoAporteDTO> plano = calcularPlanoAporteMensal(
+                aporteConsiderado, faltaReservaCdb, pctReservaCdb, classes, radarMercado, indicadores
+        );
+        List<String> alertas = gerarAlertas(
+                estrategia, gastoFixoMensal, reservaIdealCdb, saldoLiquidez, faltaReservaCdb, classes, indicadores, radarMercado
+        );
+
+        return new CarteiraInvestimentosResponseDTO(
+                estrategia.getMesesReserva(),
+                estrategia.getPctLiquidez(),
+                estrategia.getPctTesouro(),
+                estrategia.getPctFiis(),
+                estrategia.getPctAcoes(),
+                estrategia.getTickersMonitorados(),
+                gastoFixoMensal,
+                reservaIdealCdb,
+                saldoLiquidez,
+                faltaReservaCdb,
+                pctReservaCdb,
+                saldoTotalCarteira,
+                saldoEmContas,
+                aporteConsiderado,
+                indicadores,
+                classes,
+                radarMercado,
+                plano,
+                alertas
+        );
+    }
+
+    @Transactional
+    public CarteiraInvestimentosResponseDTO salvarEstrategia(EstrategiaCarteiraRequestDTO dto) {
+        Usuario usuario = exigirUsuarioPro();
+        int soma = dto.pctLiquidez() + dto.pctTesouro() + dto.pctFiis() + dto.pctAcoes();
+        if (soma != 100) {
+            throw new IllegalArgumentException("A soma dos percentuais da carteira-alvo deve ser exatamente 100% (atual: " + soma + "%).");
+        }
+
+        List<String> tickers = MercadoDadosService.sanitizarTickers(
+                dto.tickersMonitorados() == null ? List.of() : Arrays.asList(dto.tickersMonitorados().split("[,;\\s]+"))
+        );
+        String tickersTexto = tickers.isEmpty() ? "MXRF11,HGLG11,ITUB4,BBAS3,IVVB11" : String.join(",", tickers);
+
+        EstrategiaCarteira estrategia = estrategiaRepository.findByUsuarioId(usuario.getId())
+                .orElseGet(() -> new EstrategiaCarteira(usuario.getId()));
+        estrategia.atualizar(dto.mesesReserva(), dto.pctLiquidez(), dto.pctTesouro(), dto.pctFiis(), dto.pctAcoes(), tickersTexto);
+        estrategiaRepository.save(estrategia);
+
+        return obterResumoCarteira(null);
+    }
+
+    private BigDecimal resolverAporteMensal(BigDecimal aporteOpcional, Mes mes, int ano) {
+        if (aporteOpcional != null && aporteOpcional.compareTo(BigDecimal.ZERO) > 0) {
+            return aporteOpcional.setScale(2, RoundingMode.HALF_UP);
+        }
+        try {
+            var sobra = calculoService.calculaSobraLivreMes(mes, ano);
+            if (sobra != null && sobra.saldoDisponivel() != null && sobra.saldoDisponivel().compareTo(new BigDecimal("50.00")) >= 0) {
+                return sobra.saldoDisponivel().setScale(2, RoundingMode.HALF_UP);
+            }
+        } catch (Exception ignored) {}
+        return APORTE_PADRAO;
+    }
+
+    private ClasseAlocacaoDTO montarClasse(String chave, String nome, BigDecimal saldoAtual, BigDecimal totalCarteira, Integer pctAlvo) {
+        BigDecimal pctAtual = totalCarteira.compareTo(BigDecimal.ZERO) > 0
+                ? saldoAtual.multiply(CEM).divide(totalCarteira, 1, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        BigDecimal desvio = pctAtual.subtract(BigDecimal.valueOf(pctAlvo));
+        return new ClasseAlocacaoDTO(chave, nome, saldoAtual, pctAtual, pctAlvo, desvio);
+    }
+
+    private List<SugestaoAporteDTO> calcularPlanoAporteMensal(
+            BigDecimal aporteTotal,
+            BigDecimal faltaReservaCdb,
+            BigDecimal pctReservaCdb,
+            List<ClasseAlocacaoDTO> classes,
+            List<AtivoMercadoDTO> radar,
+            IndicadoresMercadoDTO indicadores
+    ) {
+        if (aporteTotal.compareTo(BigDecimal.ZERO) <= 0) {
+            return List.of();
+        }
+
+        List<SugestaoAporteDTO> plano = new ArrayList<>();
+        BigDecimal restante = aporteTotal;
+
+        // Se Reserva de Emergência em CDB estiver incompleta, prioriza 60% (ou até completar) nela
+        if (faltaReservaCdb.compareTo(new BigDecimal("20.00")) >= 0) {
+            BigDecimal fracaoReserva = pctReservaCdb.compareTo(new BigDecimal("50.0")) < 0
+                    ? new BigDecimal("0.60")
+                    : new BigDecimal("0.40");
+            BigDecimal alocarCdb = aporteTotal.multiply(fracaoReserva).setScale(2, RoundingMode.HALF_UP).min(faltaReservaCdb);
+            if (alocarCdb.compareTo(new BigDecimal("10.00")) >= 0) {
+                String cdiInfo = indicadores.cdiAnual() != null ? " (CDI hoje " + indicadores.cdiAnual() + "% a.a.)" : "";
+                plano.add(new SugestaoAporteDTO(
+                        "CDB & Liquidez Diária",
+                        "CDB Liquidez Diária 100%+ CDI",
+                        "CDB-DI",
+                        alocarCdb,
+                        null,
+                        "Prioridade para reforçar sua Reserva de Emergência" + cdiInfo
+                ));
+                restante = restante.subtract(alocarCdb);
+            }
+        }
+
+        if (restante.compareTo(new BigDecimal("10.00")) < 0) {
+            return plano;
+        }
+
+        List<ClasseAlocacaoDTO> atrasadas = classes.stream()
+                .filter(c -> c.desvioPct().compareTo(BigDecimal.ZERO) < 0 && c.pctAlvo() > 0)
+                .filter(c -> !"LIQUIDEZ".equals(c.chave()) || plano.isEmpty())
+                .sorted(Comparator.comparing(ClasseAlocacaoDTO::desvioPct))
+                .toList();
+
+        if (atrasadas.isEmpty()) {
+            atrasadas = classes.stream()
+                    .filter(c -> c.pctAlvo() > 0)
+                    .toList();
+        }
+
+        BigDecimal somaPesos = atrasadas.stream()
+                .map(c -> c.desvioPct().compareTo(BigDecimal.ZERO) < 0 ? c.desvioPct().abs() : BigDecimal.valueOf(c.pctAlvo()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        if (somaPesos.compareTo(BigDecimal.ZERO) <= 0) {
+            return plano;
+        }
+
+        BigDecimal alocado = BigDecimal.ZERO;
+        for (int i = 0; i < atrasadas.size(); i++) {
+            ClasseAlocacaoDTO c = atrasadas.get(i);
+            BigDecimal peso = c.desvioPct().compareTo(BigDecimal.ZERO) < 0 ? c.desvioPct().abs() : BigDecimal.valueOf(c.pctAlvo());
+            BigDecimal valor = (i == atrasadas.size() - 1)
+                    ? restante.subtract(alocado)
+                    : restante.multiply(peso).divide(somaPesos, 2, RoundingMode.HALF_UP);
+            if (valor.compareTo(new BigDecimal("10.00")) < 0) {
+                continue;
+            }
+            alocado = alocado.add(valor);
+            plano.add(montarSugestaoParaClasse(c, valor, radar));
+        }
+
+        return plano;
+    }
+
+    private SugestaoAporteDTO montarSugestaoParaClasse(ClasseAlocacaoDTO classe, BigDecimal valor, List<AtivoMercadoDTO> radar) {
+        if ("LIQUIDEZ".equals(classe.chave())) {
+            return new SugestaoAporteDTO(
+                    classe.nome(),
+                    "CDB / Caixinha 100% CDI",
+                    "CDB-DI",
+                    valor,
+                    null,
+                    "Equilibrar classe Liquidez (" + classe.pctAtual() + "% atual vs " + classe.pctAlvo() + "% alvo)"
+            );
+        }
+        if ("TESOURO".equals(classe.chave())) {
+            AtivoMercadoDTO melhorTesouro = radar.stream()
+                    .filter(a -> "Tesouro Direto".equals(a.classe()))
+                    .max(Comparator.comparing(a -> a.dividendYield12m() != null ? a.dividendYield12m() : BigDecimal.ZERO))
+                    .orElse(null);
+            String titulo = melhorTesouro != null ? melhorTesouro.ticker() : "Tesouro IPCA+ / Selic";
+            String motivo = melhorTesouro != null
+                    ? melhorTesouro.observacao() + " • classe abaixo da meta (" + classe.pctAtual() + "% vs " + classe.pctAlvo() + "%)"
+                    : "Reequilibrar classe Tesouro (" + classe.pctAtual() + "% atual vs " + classe.pctAlvo() + "% alvo)";
+            return new SugestaoAporteDTO(classe.nome(), titulo, "TESOURO", valor, null, motivo);
+        }
+
+        String classeMercado = "FIIS".equals(classe.chave()) ? "FIIs" : "Ações / ETFs";
+        AtivoMercadoDTO escolhido = radar.stream()
+                .filter(a -> classeMercado.equals(a.classe()) && a.precoAtual() != null && a.precoAtual().compareTo(BigDecimal.ZERO) > 0)
+                .min(Comparator.comparing(a -> a.variacao52SemPct() != null ? a.variacao52SemPct() : BigDecimal.ZERO))
+                .orElse(null);
+
+        if (escolhido == null) {
+            return new SugestaoAporteDTO(
+                    classe.nome(),
+                    "Ativo da classe " + classe.nome(),
+                    classe.chave(),
+                    valor,
+                    null,
+                    "Classe abaixo da meta (" + classe.pctAtual() + "% atual vs " + classe.pctAlvo() + "% alvo)"
+            );
+        }
+
+        int cotas = valor.divide(escolhido.precoAtual(), 0, RoundingMode.FLOOR).intValue();
+        String motivo = escolhido.sinal() + " (" + escolhido.variacao52SemPct() + "% da máx. 52s) • classe "
+                + classe.pctAtual() + "% vs " + classe.pctAlvo() + "% alvo";
+        return new SugestaoAporteDTO(
+                classe.nome(),
+                escolhido.ticker() + " (R$ " + escolhido.precoAtual() + ")",
+                escolhido.ticker(),
+                valor,
+                cotas,
+                motivo
+        );
+    }
+
+    private List<String> gerarAlertas(
+            EstrategiaCarteira estrategia,
+            BigDecimal gastoFixoMensal,
+            BigDecimal reservaIdealCdb,
+            BigDecimal saldoLiquidez,
+            BigDecimal faltaReservaCdb,
+            List<ClasseAlocacaoDTO> classes,
+            IndicadoresMercadoDTO indicadores,
+            List<AtivoMercadoDTO> radar
+    ) {
+        List<String> alertas = new ArrayList<>();
+        if (gastoFixoMensal.compareTo(BigDecimal.ZERO) == 0) {
+            alertas.add("Marque suas contas essenciais como Fixa no Painel para calcularmos sua Reserva de Emergência em CDB automaticamente.");
+        } else if (faltaReservaCdb.compareTo(BigDecimal.ZERO) > 0) {
+            alertas.add("Reserva em CDB está em R$ " + formatBr(saldoLiquidez) + " de R$ " + formatBr(reservaIdealCdb)
+                    + " (" + estrategia.getMesesReserva() + " meses de despesas fixas). Faltam R$ " + formatBr(faltaReservaCdb) + ".");
+        } else {
+            alertas.add("Reserva de Emergência em CDB atingida (" + estrategia.getMesesReserva() + " meses de custos fixos cobertos).");
+        }
+
+        if (indicadores.cdiAnual() != null && indicadores.cdiAnual().compareTo(new BigDecimal("10.0")) >= 0) {
+            alertas.add("CDI em " + indicadores.cdiAnual() + "% a.a.: CDBs 100%+ CDI e Tesouro seguem com retorno real elevado.");
+        }
+
+        for (ClasseAlocacaoDTO c : classes) {
+            if (c.desvioPct().compareTo(new BigDecimal("-5.0")) <= 0) {
+                alertas.add(c.nome() + " está " + c.desvioPct().abs() + " p.p. abaixo do objetivo (" + c.pctAtual() + "% vs " + c.pctAlvo() + "%).");
+            }
+        }
+
+        radar.stream()
+                .filter(a -> a.variacao52SemPct() != null && a.variacao52SemPct().compareTo(new BigDecimal("-10.0")) <= 0)
+                .limit(2)
+                .forEach(a -> alertas.add(a.ticker() + " negocia " + a.variacao52SemPct().abs() + "% abaixo da máxima de 52 semanas (R$ " + a.precoAtual() + ")."));
+
+        return alertas;
+    }
+
+    private String classificarInvestimentoPluggy(InvestimentoPluggyDTO inv) {
+        String tipo = (inv.tipo() != null ? inv.tipo() : "").toUpperCase(Locale.ROOT);
+        String subtipo = (inv.subtipo() != null ? inv.subtipo() : "").toUpperCase(Locale.ROOT);
+        String nome = (inv.nome() != null ? inv.nome() : "").toUpperCase(Locale.ROOT);
+
+        if ("TREASURY".equals(tipo) || nome.contains("TESOURO")) {
+            return "TESOURO";
+        }
+        if ("REAL_ESTATE_FUND".equals(tipo) || subtipo.contains("FII")) {
+            return "FIIS";
+        }
+        if ("STOCK".equals(tipo) || "EQUITY".equals(tipo) || "ETF".equals(tipo) || "BDR".equals(tipo)) {
+            return "ACOES";
+        }
+        return "LIQUIDEZ";
+    }
+
+    private String formatBr(BigDecimal valor) {
+        return String.format(Locale.ROOT, "%.2f", valor).replace(".", ",");
+    }
+
+    protected YearMonth obterMesAnoAtual() {
+        return YearMonth.now();
+    }
+
+    private Usuario exigirUsuarioPro() {
+        Usuario usuario = AuthService.obterUsuarioAutenticado();
+        if (usuario == null) {
+            throw new BadCredentialsException("Usuário não autenticado");
+        }
+        if (!AuthService.isContaProEfetiva(usuario, pluggyAllowedEmail)) {
+            throw new AccessDeniedException("Recurso exclusivo para contas PRO.");
+        }
+        return usuario;
+    }
+}

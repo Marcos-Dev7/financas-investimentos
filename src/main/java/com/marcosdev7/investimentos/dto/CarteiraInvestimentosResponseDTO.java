@@ -1,0 +1,26 @@
+package com.marcosdev7.investimentos.dto;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+public record CarteiraInvestimentosResponseDTO(
+        Integer mesesReserva,
+        Integer pctLiquidez,
+        Integer pctTesouro,
+        Integer pctFiis,
+        Integer pctAcoes,
+        String tickersMonitorados,
+        BigDecimal gastoFixoMensal,
+        BigDecimal reservaIdealCdb,
+        BigDecimal reservaAtualCdb,
+        BigDecimal faltaReservaCdb,
+        BigDecimal pctReservaCdb,
+        BigDecimal saldoTotalCarteira,
+        BigDecimal saldoEmContasBancarias,
+        BigDecimal aporteConsiderado,
+        IndicadoresMercadoDTO indicadores,
+        List<ClasseAlocacaoDTO> classes,
+        List<AtivoMercadoDTO> radarMercado,
+        List<SugestaoAporteDTO> planoAporteMensal,
+        List<String> alertas
+) {}

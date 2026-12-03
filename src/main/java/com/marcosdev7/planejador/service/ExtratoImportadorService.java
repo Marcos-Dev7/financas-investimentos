@@ -142,18 +142,114 @@ public class ExtratoImportadorService {
         List<String> ids = extraidos.stream().map(ItemImportadoPreviewDTO::externalTxId).toList();
         Set<String> jaImportados = transacaoImportadaRepository.findExistingExternalIds(usuario.getId(), origem, ids);
 
+        return enriquecerPreviasComConciliacao(usuario, extraidos, jaImportados, despesaRepository);
+    }
+
+    public List<ItemImportadoPreviewDTO> enriquecerPreviasComConciliacao(
+            Usuario usuario,
+            List<ItemImportadoPreviewDTO> extraidos,
+            Set<String> jaImportados,
+            DespesaRepository repoDespesas) {
+        Map<String, List<Despesa>> cacheDespesasPorMesAno = new HashMap<>();
+
         return extraidos.stream()
-                .map(item -> new ItemImportadoPreviewDTO(
-                        item.externalTxId(),
-                        item.origem(),
-                        item.descricao(),
-                        item.valor(),
-                        item.tipo(),
-                        item.data(),
-                        item.categoriaSugerida(),
-                        jaImportados.contains(item.externalTxId())
-                ))
+                .map(item -> {
+                    boolean jaImp = jaImportados.contains(item.externalTxId());
+                    boolean transfInterna = item.transferenciaInterna() || ehTransferenciaPropria(usuario, item.descricao());
+                    Long conciliarId = null;
+                    String conciliarDesc = null;
+
+                    if (!jaImp && !transfInterna && "DESPESA".equals(item.tipo()) && item.data() != null && repoDespesas != null) {
+                        Mes mesItem = Mes.values()[item.data().getMonthValue() - 1];
+                        int anoItem = item.data().getYear();
+                        String chaveMesAno = mesItem.name() + "|" + anoItem;
+                        List<Despesa> doMes = cacheDespesasPorMesAno.computeIfAbsent(chaveMesAno, k ->
+                                Optional.ofNullable(repoDespesas.findByMesAndAnoAndUsuarioId(mesItem, anoItem, usuario.getId())).orElse(List.of())
+                        );
+                        Despesa match = buscarDespesaPendenteCompativel(doMes, item.valor(), item.descricao());
+                        if (match != null) {
+                            conciliarId = match.getId();
+                            conciliarDesc = match.getDescricao() + " (R$ " + String.format(Locale.ROOT, "%.2f", match.getValor()).replace(".", ",") + ")";
+                        }
+                    }
+
+                    return new ItemImportadoPreviewDTO(
+                            item.externalTxId(),
+                            item.origem(),
+                            item.descricao(),
+                            item.valor(),
+                            item.tipo(),
+                            item.data(),
+                            item.categoriaSugerida(),
+                            jaImp,
+                            transfInterna,
+                            conciliarId,
+                            conciliarDesc
+                    );
+                })
                 .toList();
+    }
+
+    private Despesa buscarDespesaPendenteCompativel(List<Despesa> despesasMes, BigDecimal valorAlvo, String descricaoItem) {
+        if (despesasMes == null || despesasMes.isEmpty() || valorAlvo == null) {
+            return null;
+        }
+        String descNorm = normalizarParaComparacao(descricaoItem);
+        Despesa primeiroMatchValor = null;
+
+        for (Despesa d : despesasMes) {
+            if (Boolean.TRUE.equals(d.getIsPaga()) || d.getValor() == null) {
+                continue;
+            }
+            if (d.getValor().subtract(valorAlvo).abs().compareTo(new BigDecimal("0.05")) <= 0) {
+                if (primeiroMatchValor == null) {
+                    primeiroMatchValor = d;
+                }
+                String dNorm = normalizarParaComparacao(d.getDescricao());
+                if (!dNorm.isEmpty() && (descNorm.contains(dNorm) || dNorm.contains(descNorm))) {
+                    return d;
+                }
+            }
+        }
+        return primeiroMatchValor;
+    }
+
+    public static boolean ehTransferenciaPropria(Usuario usuario, String texto) {
+        if (texto == null || texto.isBlank()) {
+            return false;
+        }
+        String normTexto = normalizarParaComparacao(texto);
+        if (normTexto.contains("TRANSFERENCIA ENTRE CONTAS") || normTexto.contains("MESMA TITULARIDADE")) {
+            return true;
+        }
+        if (usuario == null || usuario.getNome() == null || usuario.getNome().isBlank()) {
+            return false;
+        }
+        String normNome = normalizarParaComparacao(usuario.getNome());
+        if (normNome.length() >= 6 && normTexto.contains(normNome)) {
+            return true;
+        }
+        List<String> tokens = Arrays.stream(normNome.split(" "))
+                .filter(t -> t.length() >= 3 && !Set.of("DAS", "DOS", "DEL").contains(t))
+                .toList();
+        if (tokens.size() >= 2) {
+            long matches = tokens.stream().filter(normTexto::contains).count();
+            return matches >= 2 && (normTexto.contains("PIX") || normTexto.contains("TRANSF") || normTexto.contains("TED"));
+        }
+        return false;
+    }
+
+    private static String normalizarParaComparacao(String texto) {
+        if (texto == null) return "";
+        return texto.toUpperCase(Locale.ROOT)
+                .replace("Á", "A").replace("À", "A").replace("Ã", "A").replace("Â", "A")
+                .replace("É", "E").replace("Ê", "E")
+                .replace("Í", "I")
+                .replace("Ó", "O").replace("Ô", "O").replace("Õ", "O")
+                .replace("Ú", "U").replace("Ç", "C")
+                .replaceAll("[^A-Z0-9\\s]", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
     }
 
     @Transactional
@@ -188,21 +284,20 @@ public class ExtratoImportadorService {
             Long saldoId = null;
 
             if ("RECEITA".equals(item.tipo())) {
-                Saldo saldo = new Saldo(descLimpa, item.valor(), mes, ano);
+                Saldo saldo = new Saldo(descLimpa, item.valor(), mes, ano, Boolean.TRUE.equals(item.isFixa()), !Boolean.FALSE.equals(item.isPaga()));
                 saldo.setUsuario(usuario);
                 saldoId = saldoRepository.save(saldo).getId();
+            } else if (item.conciliarDespesaId() != null) {
+                Despesa existente = despesaRepository.findByIdAndUsuarioId(item.conciliarDespesaId(), usuario.getId())
+                        .orElse(null);
+                if (existente != null) {
+                    existente.pagar();
+                    despesaId = despesaRepository.save(existente).getId();
+                } else {
+                    despesaId = criarESalvarDespesaImportada(usuario, descLimpa, mes, ano, item, catLimpa);
+                }
             } else {
-                Despesa despesa = new Despesa(
-                        descLimpa,
-                        mes,
-                        ano,
-                        item.valor(),
-                        Boolean.TRUE.equals(item.isFixa()),
-                        item.data(),
-                        catLimpa
-                );
-                despesa.setUsuario(usuario);
-                despesaId = despesaRepository.save(despesa).getId();
+                despesaId = criarESalvarDespesaImportada(usuario, descLimpa, mes, ano, item, catLimpa);
             }
 
             transacaoImportadaRepository.save(new TransacaoImportada(
@@ -225,6 +320,23 @@ public class ExtratoImportadorService {
                 : "Todos os itens selecionados já haviam sido importados anteriormente.";
 
         return new ResultadoImportacaoDTO(importados, duplicados, msg);
+    }
+
+    private Long criarESalvarDespesaImportada(Usuario usuario, String descLimpa, Mes mes, int ano, ConfirmarImportacaoItemDTO item, String catLimpa) {
+        Despesa despesa = new Despesa(
+                descLimpa,
+                mes,
+                ano,
+                item.valor(),
+                Boolean.TRUE.equals(item.isFixa()),
+                item.data(),
+                catLimpa
+        );
+        despesa.setUsuario(usuario);
+        if (!Boolean.FALSE.equals(item.isPaga())) {
+            despesa.pagar();
+        }
+        return despesaRepository.save(despesa).getId();
     }
 
     protected List<ItemImportadoPreviewDTO> parsearOfx(String conteudo) {

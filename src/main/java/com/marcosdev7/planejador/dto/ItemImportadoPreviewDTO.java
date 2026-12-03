@@ -11,5 +11,21 @@ public record ItemImportadoPreviewDTO(
         String tipo,
         LocalDate data,
         String categoriaSugerida,
-        boolean jaImportado
-) {}
+        boolean jaImportado,
+        boolean transferenciaInterna,
+        Long despesaConciliavelId,
+        String despesaConciliavelDesc
+) {
+    public ItemImportadoPreviewDTO(
+            String externalTxId,
+            String origem,
+            String descricao,
+            BigDecimal valor,
+            String tipo,
+            LocalDate data,
+            String categoriaSugerida,
+            boolean jaImportado
+    ) {
+        this(externalTxId, origem, descricao, valor, tipo, data, categoriaSugerida, jaImportado, false, null, null);
+    }
+}
