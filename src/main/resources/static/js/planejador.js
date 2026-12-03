@@ -1,5 +1,5 @@
-import { MESES_LABEL, state } from './state.js?v=4.6';
-import { apiFetch } from './api.js?v=4.6';
+import { MESES_LABEL, state } from './state.js?v=4.7';
+import { apiFetch } from './api.js?v=4.7';
 import {
     ICON_SVG,
     confirmarAcaoDestrutiva,
@@ -15,6 +15,7 @@ let previewOrigemAtual = 'CSV';
 let subAbaAtual = 'orcamento';
 let horizonteProjecao = 6;
 let pluggyInicializado = false;
+let pluggyInvestimentosCache = [];
 
 export function inicializarPlanejador(onDadosImportados) {
     onDadosImportadosCallback = onDadosImportados;
@@ -251,6 +252,7 @@ export function inicializarPlanejador(onDadosImportados) {
             document.getElementById('pluggyKpisWrap')?.classList.toggle('hidden', conexoes.length === 0 && contas.length === 0);
 
             renderizarInvestimentosPluggy(investimentos);
+            renderizarWebhooksPluggy(visao?.ultimosWebhooks || []);
 
             const select = document.getElementById('selectContaPluggy');
             select.innerHTML = '';
@@ -307,9 +309,10 @@ export function inicializarPlanejador(onDadosImportados) {
             btn.textContent = 'Buscar Transações';
         }
     });
+    document.getElementById('chkPluggyMostrarZerados')?.addEventListener('change', () => {
+        renderizarInvestimentosPluggy(pluggyInvestimentosCache);
+    });
 }
-
-export async function carregarPlanejador() {
     if (!state.token) return;
     await Promise.all([
         carregarResumoOrcamento(),
@@ -548,17 +551,28 @@ function renderizarConexoesPluggy(conexoes) {
 }
 
 function renderizarInvestimentosPluggy(investimentos) {
+    pluggyInvestimentosCache = Array.isArray(investimentos) ? investimentos : [];
     const wrap = document.getElementById('pluggyInvestimentosWrap');
     const tbody = document.getElementById('tbodyPluggyInvestimentos');
     if (!wrap || !tbody) return;
-    if (!Array.isArray(investimentos) || investimentos.length === 0) {
+    if (pluggyInvestimentosCache.length === 0) {
         wrap.classList.add('hidden');
         tbody.innerHTML = '';
         return;
     }
 
+    const mostrarZerados = Boolean(document.getElementById('chkPluggyMostrarZerados')?.checked);
+    const visiveis = mostrarZerados
+        ? pluggyInvestimentosCache
+        : pluggyInvestimentosCache.filter(inv => Math.abs(Number(inv.saldo || 0)) >= 0.01);
+
     wrap.classList.remove('hidden');
-    tbody.innerHTML = investimentos.map(inv => {
+    if (visiveis.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-state-sm">Todos os ativos exibidos estão com saldo R$ 0,00. Marque "Mostrar zerados" para visualizar.</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = visiveis.map(inv => {
         const rentParts = [];
         if (inv.taxaAnual !== null && inv.taxaAnual !== undefined) rentParts.push(`${Number(inv.taxaAnual).toFixed(2)}% a.a.`);
         if (inv.rendimento !== null && inv.rendimento !== undefined) rentParts.push(formatCurrency(inv.rendimento));
@@ -573,4 +587,19 @@ function renderizarInvestimentosPluggy(investimentos) {
             </tr>
         `;
     }).join('');
+}
+
+function renderizarWebhooksPluggy(eventos) {
+    const wrap = document.getElementById('pluggyWebhooksWrap');
+    if (!wrap) return;
+    if (!Array.isArray(eventos) || eventos.length === 0) {
+        wrap.classList.add('hidden');
+        wrap.innerHTML = '';
+        return;
+    }
+    wrap.classList.remove('hidden');
+    const chips = eventos.slice(0, 5).map(ev =>
+        `<span class="badge badge-fixa">${escapeHtml(ev.evento)} • ${escapeHtml(ev.instituicao || 'Open Finance')} (${escapeHtml(ev.recebidoEm || '')})</span>`
+    ).join('');
+    wrap.innerHTML = `<strong>Alertas em tempo real:</strong> ${chips}`;
 }

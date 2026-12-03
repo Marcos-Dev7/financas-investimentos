@@ -7,6 +7,7 @@ import com.marcosdev7.openfinance.dto.ContaPluggyDTO;
 import com.marcosdev7.openfinance.dto.InvestimentoPluggyDTO;
 import com.marcosdev7.openfinance.dto.OpenFinanceStatusDTO;
 import com.marcosdev7.openfinance.dto.OpenFinanceVisaoDTO;
+import com.marcosdev7.openfinance.dto.PluggyWebhookEventoDTO;
 import com.marcosdev7.openfinance.exception.PluggyIntegrationException;
 import com.marcosdev7.planejador.dto.ItemImportadoPreviewDTO;
 import com.marcosdev7.planejador.repository.TransacaoImportadaRepository;
@@ -20,16 +21,23 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 @Slf4j
@@ -40,6 +48,9 @@ public class PluggyOpenFinanceService {
     private static final String PLUGGY_API_BASE = "https://api.pluggy.ai";
     private static final Pattern UUID_PATTERN = Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
     private static final long TOKEN_CACHE_SEGUNDOS = 5_400L; // 90 min (Pluggy expira em 120 min)
+    private static final long WEBHOOK_TOLERANCIA_SEGUNDOS = 300L;
+    private static final int MAX_WEBHOOK_HISTORICO = 20;
+    private static final DateTimeFormatter HORA_BR_FMT = DateTimeFormatter.ofPattern("dd/MM HH:mm:ss").withZone(ZoneId.of("America/Sao_Paulo"));
 
     private final TransacaoImportadaRepository transacaoImportadaRepository;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -59,8 +70,17 @@ public class PluggyOpenFinanceService {
     @Value("${app.pluggy.item-ids:}")
     private String pluggyItemIdsRaw;
 
+    @Value("${app.pluggy.webhook-secret:}")
+    private String pluggyWebhookSecret;
+
+    @Value("${app.pluggy.webhook-signing-secret:}")
+    private String pluggyWebhookSigningSecret;
+
     private volatile String cachedApiKey;
     private volatile Instant cachedApiKeyExpiresAt = Instant.EPOCH;
+    private final Map<String, String> cacheInstituicaoPorItem = new ConcurrentHashMap<>();
+    private final Deque<PluggyWebhookEventoDTO> ultimosWebhooks = new ArrayDeque<>();
+    private final Set<String> eventosWebhookProcessados = new LinkedHashSet<>();
 
     public OpenFinanceStatusDTO obterStatus() {
         Usuario usuario = exigirUsuarioAutenticado();
@@ -90,20 +110,21 @@ public class PluggyOpenFinanceService {
         BigDecimal totalInvestido = BigDecimal.ZERO;
 
         for (String itemId : itemIds) {
-            String instituicao = "Conexão Open Finance";
+            String connectorNome = "";
             String status = "DESCONHECIDO";
             String executionStatus = "";
             String ultimoSync = "";
             String detalheErro = null;
-            int contasItem = 0;
-            int investimentosItem = 0;
+            List<ContaPluggyDTO> contasDoItem = new ArrayList<>();
+            List<InvestimentoPluggyDTO> investimentosDoItem = new ArrayList<>();
+            List<String> pistasBanco = new ArrayList<>();
 
             try {
                 JsonNode itemNode = executarGetPluggyOpcional("/items/" + itemId, apiKey);
                 if (itemNode != null) {
-                    String connName = itemNode.path("connector").path("name").asText("").trim();
-                    if (!connName.isBlank()) {
-                        instituicao = ExtratoImportadorService.sanitizarDescricao(connName);
+                    connectorNome = itemNode.path("connector").path("name").asText("").trim();
+                    if (!connectorNome.isBlank()) {
+                        pistasBanco.add(connectorNome);
                     }
                     status = itemNode.path("status").asText("DESCONHECIDO");
                     executionStatus = itemNode.path("executionStatus").asText("");
@@ -123,10 +144,14 @@ public class PluggyOpenFinanceService {
                         if (!UUID_PATTERN.matcher(accId).matches()) {
                             continue;
                         }
-                        String nomeBruto = acc.path("marketingName").asText("").trim();
-                        if (nomeBruto.isBlank()) {
-                            nomeBruto = acc.path("name").asText("Conta");
-                        }
+                        String instAcc = acc.path("bankData").path("institutionName").asText("").trim();
+                        if (!instAcc.isBlank()) pistasBanco.add(instAcc);
+                        String rawName = acc.path("name").asText("").trim();
+                        String rawMarketing = acc.path("marketingName").asText("").trim();
+                        if (!rawName.isBlank()) pistasBanco.add(rawName);
+                        if (!rawMarketing.isBlank()) pistasBanco.add(rawMarketing);
+
+                        String nomeBruto = !rawMarketing.isBlank() ? rawMarketing : (!rawName.isBlank() ? rawName : "Conta");
                         String nome = ExtratoImportadorService.sanitizarDescricao(nomeBruto);
                         String tipo = acc.path("type").asText("BANK");
                         String subtipo = acc.path("subtype").asText("");
@@ -146,8 +171,7 @@ public class PluggyOpenFinanceService {
                             totalSaldoContas = totalSaldoContas.add(saldo);
                         }
 
-                        contas.add(new ContaPluggyDTO(accId, nome, tipo, subtipo, saldo, instituicao, limiteCredito, limiteDisp, vencFatura));
-                        contasItem++;
+                        contasDoItem.add(new ContaPluggyDTO(accId, nome, tipo, subtipo, saldo, null, limiteCredito, limiteDisp, vencFatura));
                     }
                 }
 
@@ -159,7 +183,13 @@ public class PluggyOpenFinanceService {
                         if (invId.isBlank()) {
                             continue;
                         }
+                        String instInv = inv.path("institution").path("name").asText("").trim();
+                        String issuerInv = inv.path("issuer").asText("").trim();
+                        if (!instInv.isBlank()) pistasBanco.add(instInv);
+                        if (!issuerInv.isBlank()) pistasBanco.add(issuerInv);
+
                         String nomeInv = ExtratoImportadorService.sanitizarDescricao(inv.path("name").asText("Investimento"));
+                        pistasBanco.add(nomeInv);
                         String tipoInv = inv.path("type").asText("FIXED_INCOME");
                         String subtipoInv = inv.path("subtype").asText("");
                         BigDecimal saldoInv = inv.hasNonNull("balance") ? inv.get("balance").decimalValue() : BigDecimal.ZERO;
@@ -168,8 +198,7 @@ public class PluggyOpenFinanceService {
                         LocalDate vencInv = parsearDataSegura(inv.path("dueDate").asText(""), null);
 
                         totalInvestido = totalInvestido.add(saldoInv);
-                        investimentos.add(new InvestimentoPluggyDTO(invId, nomeInv, tipoInv, subtipoInv, instituicao, saldoInv, rendimento, taxaAnual, vencInv));
-                        investimentosItem++;
+                        investimentosDoItem.add(new InvestimentoPluggyDTO(invId, nomeInv, tipoInv, subtipoInv, null, saldoInv, rendimento, taxaAnual, vencInv));
                     }
                 }
             } catch (PluggyIntegrationException e) {
@@ -178,17 +207,53 @@ public class PluggyOpenFinanceService {
                 log.warn("Falha parcial ao consultar item Pluggy {}: {}", itemId, e.getMessage());
             }
 
+            String instituicaoReal = resolverInstituicaoReal(connectorNome, pistasBanco);
+            cacheInstituicaoPorItem.put(itemId, instituicaoReal);
+
+            for (ContaPluggyDTO c : contasDoItem) {
+                String nomeContaLimpo = limparNomeConta(c.nome(), instituicaoReal, c.tipo());
+                contas.add(new ContaPluggyDTO(
+                        c.id(),
+                        nomeContaLimpo,
+                        c.tipo(),
+                        c.subtipo(),
+                        c.saldo(),
+                        instituicaoReal,
+                        c.limiteCredito(),
+                        c.limiteDisponivel(),
+                        c.vencimentoFatura()
+                ));
+            }
+            for (InvestimentoPluggyDTO inv : investimentosDoItem) {
+                investimentos.add(new InvestimentoPluggyDTO(
+                        inv.id(),
+                        inv.nome(),
+                        inv.tipo(),
+                        inv.subtipo(),
+                        instituicaoReal,
+                        inv.saldo(),
+                        inv.rendimento(),
+                        inv.taxaAnual(),
+                        inv.vencimento()
+                ));
+            }
+
             conexoes.add(new ConexaoPluggyDTO(
                     itemId,
-                    instituicao,
+                    instituicaoReal,
                     status,
                     executionStatus,
                     ultimoSync,
-                    contasItem,
-                    investimentosItem,
+                    contasDoItem.size(),
+                    investimentosDoItem.size(),
                     detalheErro
             ));
         }
+
+        investimentos.sort(Comparator.comparing(
+                InvestimentoPluggyDTO::saldo,
+                Comparator.nullsLast(Comparator.reverseOrder())
+        ));
 
         return new OpenFinanceVisaoDTO(
                 conexoes,
@@ -197,7 +262,8 @@ public class PluggyOpenFinanceService {
                 totalSaldoContas,
                 totalFaturaCartoes,
                 totalLimiteDisponivel,
-                totalInvestido
+                totalInvestido,
+                listarUltimosWebhooks()
         );
     }
 
@@ -214,13 +280,6 @@ public class PluggyOpenFinanceService {
         }
         String accountIdLimpo = accountId.trim();
 
-        // Impede consultar accountId arbitrário fora dos itens configurados para a conta
-        boolean contaPertenceAoUsuario = listarContasConectadas().stream()
-                .anyMatch(c -> c.id().equalsIgnoreCase(accountIdLimpo));
-        if (!contaPertenceAoUsuario) {
-            throw new AccessDeniedException("Conta não vinculada aos itens configurados no servidor.");
-        }
-
         LocalDate dataFim = ate != null ? ate : LocalDate.now();
         LocalDate dataInicio = de != null ? de : dataFim.minusDays(30);
         if (dataInicio.isAfter(dataFim)) {
@@ -231,6 +290,11 @@ public class PluggyOpenFinanceService {
         }
 
         String apiKey = obterApiKeyPluggy();
+
+        // Impede consultar accountId arbitrário fora dos itens configurados para a conta (sem recarregar investimentos)
+        if (!verificarContaPertenceAosItens(accountIdLimpo, apiKey)) {
+            throw new AccessDeniedException("Conta não vinculada aos itens configurados no servidor.");
+        }
         String path = String.format("/v2/transactions?accountId=%s&dateFrom=%s&dateTo=%s",
                 accountIdLimpo, dataInicio, dataFim);
 
@@ -427,6 +491,219 @@ public class PluggyOpenFinanceService {
         if (c.contains("entertain") || c.contains("leisure") || c.contains("lazer")) return "Lazer";
         if (c.contains("digital") || c.contains("subscr") || c.contains("telecom")) return "Assinaturas";
         return "Outros";
+    }
+
+    private String resolverInstituicaoReal(String connectorNome, List<String> pistasBanco) {
+        if (connectorNome != null && !connectorNome.isBlank() && !connectorNome.equalsIgnoreCase("MeuPluggy") && !connectorNome.equalsIgnoreCase("Pluggy")) {
+            String identificada = identificarBancoEmTexto(connectorNome);
+            return identificada != null ? identificada : ExtratoImportadorService.sanitizarDescricao(connectorNome);
+        }
+
+        for (String pista : pistasBanco) {
+            if (pista == null || pista.isBlank() || pista.equalsIgnoreCase("MeuPluggy")) {
+                continue;
+            }
+            String identificada = identificarBancoEmTexto(pista);
+            if (identificada != null) {
+                return identificada;
+            }
+        }
+
+        for (String pista : pistasBanco) {
+            if (pista != null && !pista.isBlank() && !pista.equalsIgnoreCase("MeuPluggy")) {
+                return ExtratoImportadorService.sanitizarDescricao(pista);
+            }
+        }
+        return "Open Finance";
+    }
+
+    private String identificarBancoEmTexto(String texto) {
+        String norm = texto.toUpperCase(Locale.ROOT)
+                .replace("Ú", "U").replace("Á", "A").replace("Ã", "A")
+                .replace("É", "E").replace("Ê", "E").replace("Í", "I").replace("Ó", "O");
+        if (norm.contains("NU PAGAMENTOS") || norm.contains("NU FINANCEIRA") || norm.contains("NUBANK")
+                || norm.contains("NU INVEST") || norm.contains("ROXINHO") || norm.contains("CAIXINHA")) {
+            return "Nubank";
+        }
+        if (norm.contains("MERCADO PAGO") || norm.contains("MERCADOPAGO")) {
+            return "Mercado Pago";
+        }
+        if (norm.contains("ITAU")) {
+            return "Itaú";
+        }
+        if (norm.contains("BANCO INTER") || norm.contains("INTER S.A") || norm.contains("INTER PAG")) {
+            return "Banco Inter";
+        }
+        if (norm.contains("BRADESCO")) return "Bradesco";
+        if (norm.contains("SANTANDER")) return "Santander";
+        if (norm.contains("BANCO DO BRASIL")) return "Banco do Brasil";
+        if (norm.contains("CAIXA ECONOMICA")) return "Caixa";
+        if (norm.contains("BTG")) return "BTG Pactual";
+        if (norm.contains("XP INVEST")) return "XP Investimentos";
+        if (norm.contains("C6 BANK") || norm.contains("BANCO C6")) return "C6 Bank";
+        if (norm.contains("PICPAY")) return "PicPay";
+        if (norm.contains("SICOOB")) return "Sicoob";
+        if (norm.contains("SICREDI")) return "Sicredi";
+        return null;
+    }
+
+    private String limparNomeConta(String nomeOriginal, String instituicaoReal, String tipo) {
+        String nome = nomeOriginal == null ? "" : nomeOriginal.trim();
+        if (nome.isBlank() || nome.equalsIgnoreCase(instituicaoReal)) {
+            return "CREDIT".equalsIgnoreCase(tipo) ? "Cartão de Crédito" : "Conta Corrente";
+        }
+        if (nome.toLowerCase(Locale.ROOT).startsWith("nu pagamentos")) {
+            return "Conta Nubank";
+        }
+        if (nome.equalsIgnoreCase("banco inter")) {
+            return "Conta Corrente";
+        }
+        if (nome.equalsIgnoreCase("platinum") || nome.equalsIgnoreCase("gold") || nome.equalsIgnoreCase("black")) {
+            return "Cartão " + Character.toUpperCase(nome.charAt(0)) + nome.substring(1).toLowerCase(Locale.ROOT);
+        }
+        return nome;
+    }
+
+    private boolean verificarContaPertenceAosItens(String accountId, String apiKey) {
+        for (String itemId : listarItemIdsConfigurados()) {
+            JsonNode accRoot = executarGetPluggyOpcional("/accounts?itemId=" + itemId, apiKey);
+            JsonNode accResults = accRoot != null ? accRoot.path("results") : null;
+            if (accResults != null && accResults.isArray()) {
+                for (JsonNode acc : accResults) {
+                    if (accountId.equalsIgnoreCase(acc.path("id").asText(""))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    public void processarWebhook(String rawBody, String headerSecret, String pluggySignature) {
+        if (!isModuloConfigurado()) {
+            throw new AccessDeniedException("Integração Open Finance não configurada no servidor.");
+        }
+        boolean temSegredoCustom = pluggyWebhookSecret != null && !pluggyWebhookSecret.isBlank();
+        boolean temSigningSecret = pluggyWebhookSigningSecret != null && !pluggyWebhookSigningSecret.isBlank();
+        if (!temSegredoCustom && !temSigningSecret) {
+            throw new AccessDeniedException("Segredo de webhook não configurado no servidor.");
+        }
+
+        if (temSegredoCustom) {
+            byte[] esperado = pluggyWebhookSecret.trim().getBytes(StandardCharsets.UTF_8);
+            byte[] recebido = headerSecret != null ? headerSecret.trim().getBytes(StandardCharsets.UTF_8) : new byte[0];
+            if (!MessageDigest.isEqual(esperado, recebido)) {
+                throw new BadCredentialsException("Segredo de webhook inválido.");
+            }
+        }
+        if (temSigningSecret && !validarAssinaturaPluggy(rawBody, pluggySignature)) {
+            throw new BadCredentialsException("Assinatura X-Pluggy-Signature inválida.");
+        }
+
+        if (rawBody == null || rawBody.isBlank()) {
+            return;
+        }
+        JsonNode root;
+        try {
+            root = objectMapper.readTree(rawBody);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Payload de webhook JSON inválido.");
+        }
+
+        String clientIdPayload = root.path("clientId").asText("").trim();
+        if (!clientIdPayload.isBlank() && !clientIdPayload.equals(pluggyClientId.trim())) {
+            throw new AccessDeniedException("Webhook rejeitado: clientId divergente.");
+        }
+
+        String evento = ExtratoImportadorService.sanitizarDescricao(root.path("event").asText("desconhecido"));
+        String eventId = root.path("eventId").asText("").trim();
+        String itemId = root.path("itemId").asText("").trim();
+        if (itemId.isBlank() && evento.startsWith("item/")) {
+            itemId = root.path("id").asText("").trim();
+        }
+
+        if (!itemId.isBlank() && !listarItemIdsConfigurados().contains(itemId)) {
+            log.debug("Webhook ignorado para itemId não configurado: {}", itemId);
+            return;
+        }
+
+        String chaveDedup = !eventId.isBlank() ? eventId : (evento + "|" + itemId + "|" + Instant.now().getEpochSecond());
+        String instituicao = !itemId.isBlank()
+                ? cacheInstituicaoPorItem.getOrDefault(itemId, "Conexão Open Finance")
+                : "Open Finance";
+        String recebidoEm = HORA_BR_FMT.format(Instant.now());
+
+        synchronized (ultimosWebhooks) {
+            if (!eventId.isBlank() && eventosWebhookProcessados.contains(eventId)) {
+                return;
+            }
+            if (!eventId.isBlank()) {
+                eventosWebhookProcessados.add(eventId);
+                if (eventosWebhookProcessados.size() > 500) {
+                    Iterator<String> it = eventosWebhookProcessados.iterator();
+                    if (it.hasNext()) {
+                        it.next();
+                        it.remove();
+                    }
+                }
+            }
+            ultimosWebhooks.addFirst(new PluggyWebhookEventoDTO(chaveDedup, evento, itemId, instituicao, recebidoEm));
+            while (ultimosWebhooks.size() > MAX_WEBHOOK_HISTORICO) {
+                ultimosWebhooks.removeLast();
+            }
+        }
+    }
+
+    public List<PluggyWebhookEventoDTO> listarUltimosWebhooks() {
+        synchronized (ultimosWebhooks) {
+            return List.copyOf(ultimosWebhooks);
+        }
+    }
+
+    private boolean validarAssinaturaPluggy(String rawBody, String signatureHeader) {
+        if (signatureHeader == null || signatureHeader.isBlank() || rawBody == null) {
+            return false;
+        }
+        String timestamp = null;
+        String v1 = null;
+        for (String parte : signatureHeader.split(",")) {
+            String[] kv = parte.trim().split("=", 2);
+            if (kv.length == 2) {
+                if ("t".equals(kv[0])) timestamp = kv[1].trim();
+                else if ("v1".equals(kv[0])) v1 = kv[1].trim().toLowerCase(Locale.ROOT);
+            }
+        }
+        if (v1 == null) {
+            return false;
+        }
+        String payloadAssinado = rawBody;
+        if (timestamp != null) {
+            try {
+                long ts = Long.parseLong(timestamp);
+                if (Math.abs(Instant.now().getEpochSecond() - ts) > WEBHOOK_TOLERANCIA_SEGUNDOS) {
+                    return false;
+                }
+                payloadAssinado = timestamp + "." + rawBody;
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(pluggyWebhookSigningSecret.trim().getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] hmac = mac.doFinal(payloadAssinado.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(hmac.length * 2);
+            for (byte b : hmac) {
+                hex.append(String.format("%02x", b));
+            }
+            return MessageDigest.isEqual(
+                    hex.toString().getBytes(StandardCharsets.UTF_8),
+                    v1.getBytes(StandardCharsets.UTF_8)
+            );
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private boolean isModuloConfigurado() {

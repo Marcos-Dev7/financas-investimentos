@@ -77,7 +77,8 @@ public class SecurityConfig {
                                 "/auth/verificar-email",
                                 "/auth/reenviar-codigo",
                                 "/auth/esqueci-senha",
-                                "/auth/redefinir-senha"
+                                "/auth/redefinir-senha",
+                                "/openfinance/webhook"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )

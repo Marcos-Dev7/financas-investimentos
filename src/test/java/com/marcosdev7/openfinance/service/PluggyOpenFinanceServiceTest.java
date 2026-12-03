@@ -16,6 +16,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -212,5 +213,69 @@ class PluggyOpenFinanceServiceTest {
         assertThat(txs.get(0).jaImportado()).isFalse();
         assertThat(txs.get(1).tipo()).isEqualTo("RECEITA");
         assertThat(txs.get(1).jaImportado()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Deve resolver nome real da instituição quando conector vier como MeuPluggy e validar webhook fail-closed")
+    void deveResolverBancoRealQuandoConectorForMeuPluggyEValidarWebhook() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        String itemNu = "11111111-1111-1111-1111-111111111111";
+        String accNu = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+
+        PluggyOpenFinanceService spy = new PluggyOpenFinanceService(transacaoImportadaRepository) {
+            @Override
+            protected synchronized String obterApiKeyPluggy() {
+                return "fake-key";
+            }
+
+            @Override
+            protected JsonNode executarGetPluggy(String pathRelativo, String apiKey) {
+                try {
+                    if (pathRelativo.equals("/items/" + itemNu)) {
+                        return mapper.readTree("{\"status\":\"UPDATED\",\"connector\":{\"name\":\"MeuPluggy\"}}");
+                    }
+                    if (pathRelativo.equals("/accounts?itemId=" + itemNu)) {
+                        return mapper.readTree("{\"results\":[{\"id\":\"" + accNu + "\",\"name\":\"Nu Pagamentos S.A.\",\"type\":\"BANK\",\"balance\":893.19}]}");
+                    }
+                    if (pathRelativo.equals("/investments?itemId=" + itemNu)) {
+                        return mapper.readTree("{\"results\":[{\"id\":\"inv-1\",\"name\":\"Tesouro\",\"type\":\"TREASURY\",\"balance\":150.00},{\"id\":\"inv-0\",\"name\":\"MXRF12\",\"type\":\"STOCK\",\"balance\":0.00}]}");
+                    }
+                    return mapper.readTree("{\"results\":[]}");
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        };
+
+        ReflectionTestUtils.setField(spy, "pluggyClientId", "cid");
+        ReflectionTestUtils.setField(spy, "pluggyClientSecret", "csec");
+        ReflectionTestUtils.setField(spy, "pluggyAllowedEmail", "dono@financialfamily.com.br");
+        ReflectionTestUtils.setField(spy, "pluggyItemIdsRaw", itemNu);
+        ReflectionTestUtils.setField(spy, "pluggyWebhookSecret", "segredo-super-forte");
+
+        Usuario dono = new Usuario(1L, "Marcos", "dono@financialfamily.com.br", "hash");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(dono, null, dono.getAuthorities())
+        );
+
+        OpenFinanceVisaoDTO visao = spy.obterVisaoCompleta();
+        assertThat(visao.conexoes().getFirst().instituicao()).isEqualTo("Nubank");
+        assertThat(visao.contas().getFirst().instituicao()).isEqualTo("Nubank");
+        assertThat(visao.investimentos().get(0).saldo()).isEqualByComparingTo("150.00");
+        assertThat(visao.investimentos().get(1).saldo()).isEqualByComparingTo("0.00");
+
+        // Webhook: segredo inválido é recusado
+        SecurityContextHolder.clearContext();
+        assertThatThrownBy(() -> spy.processarWebhook("{\"event\":\"transactions/created\",\"itemId\":\"" + itemNu + "\"}", "errado", null))
+                .isInstanceOf(BadCredentialsException.class);
+
+        // Webhook: segredo válido + evento repetido idempotente
+        String payload = "{\"event\":\"transactions/created\",\"eventId\":\"evt-1\",\"clientId\":\"cid\",\"itemId\":\"" + itemNu + "\"}";
+        spy.processarWebhook(payload, "segredo-super-forte", null);
+        spy.processarWebhook(payload, "segredo-super-forte", null);
+
+        assertThat(spy.listarUltimosWebhooks()).hasSize(1);
+        assertThat(spy.listarUltimosWebhooks().getFirst().evento()).isEqualTo("transactions/created");
+        assertThat(spy.listarUltimosWebhooks().getFirst().instituicao()).isEqualTo("Nubank");
     }
 }

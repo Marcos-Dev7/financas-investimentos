@@ -10,5 +10,18 @@ public record OpenFinanceVisaoDTO(
         BigDecimal totalSaldoContas,
         BigDecimal totalFaturaCartoes,
         BigDecimal totalLimiteDisponivel,
-        BigDecimal totalInvestido
-) {}
+        BigDecimal totalInvestido,
+        List<PluggyWebhookEventoDTO> ultimosWebhooks
+) {
+    public OpenFinanceVisaoDTO(
+            List<ConexaoPluggyDTO> conexoes,
+            List<ContaPluggyDTO> contas,
+            List<InvestimentoPluggyDTO> investimentos,
+            BigDecimal totalSaldoContas,
+            BigDecimal totalFaturaCartoes,
+            BigDecimal totalLimiteDisponivel,
+            BigDecimal totalInvestido
+    ) {
+        this(conexoes, contas, investimentos, totalSaldoContas, totalFaturaCartoes, totalLimiteDisponivel, totalInvestido, List.of());
+    }
+}

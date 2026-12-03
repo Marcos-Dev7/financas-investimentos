@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequiredArgsConstructor
@@ -48,5 +49,15 @@ public class OpenFinanceController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate de,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate ate) {
         return ResponseEntity.ok(pluggyOpenFinanceService.buscarTransacoesPreview(accountId, de, ate));
+    }
+
+    @Operation(summary = "Recebe notificações em tempo real (Webhooks) da Pluggy API com validação de assinatura/segredo")
+    @PostMapping("/webhook")
+    public ResponseEntity<Map<String, String>> receberWebhook(
+            @RequestBody(required = false) String rawBody,
+            @RequestHeader(value = "X-Webhook-Secret", required = false) String webhookSecret,
+            @RequestHeader(value = "X-Pluggy-Signature", required = false) String pluggySignature) {
+        pluggyOpenFinanceService.processarWebhook(rawBody, webhookSecret, pluggySignature);
+        return ResponseEntity.ok(Map.of("status", "ok"));
     }
 }

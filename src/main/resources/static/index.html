@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=4.6">
-    <link rel="stylesheet" href="/css/layout.css?v=4.6">
-    <link rel="stylesheet" href="/css/components.css?v=4.6">
-    <link rel="stylesheet" href="/css/reactbits.css?v=4.6">
+    <link rel="stylesheet" href="/css/tokens.css?v=4.7">
+    <link rel="stylesheet" href="/css/layout.css?v=4.7">
+    <link rel="stylesheet" href="/css/components.css?v=4.7">
+    <link rel="stylesheet" href="/css/reactbits.css?v=4.7">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -1265,6 +1265,10 @@
                         <div id="pluggyInvestimentosWrap" class="hidden planner-preview-wrap">
                             <div class="panel-header">
                                 <h3>Investimentos Sincronizados</h3>
+                                <label class="checkbox-inline">
+                                    <input type="checkbox" id="chkPluggyMostrarZerados">
+                                    <span>Mostrar zerados (R$ 0,00)</span>
+                                </label>
                             </div>
                             <div class="table-responsive">
                                 <table class="data-table">
@@ -1281,6 +1285,8 @@
                                 </table>
                             </div>
                         </div>
+
+                        <div id="pluggyWebhooksWrap" class="hidden pluggy-webhooks-bar"></div>
                     </div>
 
                     <div class="panel">
@@ -1597,6 +1603,6 @@
 
     <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=4.6"></script>
+    <script type="module" src="/js/main.js?v=4.7"></script>
 </body>
 </html>
