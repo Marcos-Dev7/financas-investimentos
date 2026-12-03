@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=4.5">
-    <link rel="stylesheet" href="/css/layout.css?v=4.5">
-    <link rel="stylesheet" href="/css/components.css?v=4.5">
-    <link rel="stylesheet" href="/css/reactbits.css?v=4.5">
+    <link rel="stylesheet" href="/css/tokens.css?v=4.6">
+    <link rel="stylesheet" href="/css/layout.css?v=4.6">
+    <link rel="stylesheet" href="/css/components.css?v=4.6">
+    <link rel="stylesheet" href="/css/reactbits.css?v=4.6">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -1222,7 +1222,28 @@
                                 <h3>Open Finance — Meu Pluggy (Privado)</h3>
                                 <p class="panel-subtitle" id="openFinanceStatusTexto">Conectado via credenciais do servidor.</p>
                             </div>
-                            <button type="button" class="btn btn-primary btn-sm" id="btnCarregarContasPluggy">Carregar Contas</button>
+                            <button type="button" class="btn btn-primary btn-sm" id="btnCarregarContasPluggy">Carregar Dados</button>
+                        </div>
+
+                        <div id="pluggyConexoesWrap" class="hidden pluggy-connections-wrap"></div>
+
+                        <div id="pluggyKpisWrap" class="hidden pluggy-kpis-grid">
+                            <div class="stat-card">
+                                <span class="stat-label">Saldo em Contas</span>
+                                <strong class="stat-value tabular" id="pluggyTotalContas">R$ 0,00</strong>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-label">Faturas de Cartão</span>
+                                <strong class="stat-value tabular text-danger" id="pluggyTotalFaturas">R$ 0,00</strong>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-label">Limite Disponível</span>
+                                <strong class="stat-value tabular" id="pluggyLimiteDisp">R$ 0,00</strong>
+                            </div>
+                            <div class="stat-card">
+                                <span class="stat-label">Total Investido</span>
+                                <strong class="stat-value tabular text-healthy" id="pluggyTotalInvestido">R$ 0,00</strong>
+                            </div>
                         </div>
 
                         <div id="pluggySyncControls" class="planner-pluggy-controls hidden">
@@ -1239,6 +1260,26 @@
                                 <input type="date" id="pluggyDataAte">
                             </div>
                             <button type="button" class="btn btn-pay" id="btnBuscarTxPluggy">Buscar Transações</button>
+                        </div>
+
+                        <div id="pluggyInvestimentosWrap" class="hidden planner-preview-wrap">
+                            <div class="panel-header">
+                                <h3>Investimentos Sincronizados</h3>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Ativo</th>
+                                            <th>Instituição</th>
+                                            <th>Tipo</th>
+                                            <th class="text-right">Rentabilidade / Taxa</th>
+                                            <th class="text-right">Saldo Atual</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tbodyPluggyInvestimentos"></tbody>
+                                </table>
+                            </div>
                         </div>
                     </div>
 
@@ -1556,6 +1597,6 @@
 
     <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=4.4"></script>
+    <script type="module" src="/js/main.js?v=4.6"></script>
 </body>
 </html>

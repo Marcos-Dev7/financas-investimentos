@@ -2,6 +2,7 @@ package com.marcosdev7.financas.exceptions;
 
 import com.marcosdev7.financas.dto.DadosErroMensagemDTO;
 import com.marcosdev7.financas.dto.DadosErroValidacaoDTO;
+import com.marcosdev7.openfinance.exception.PluggyIntegrationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -59,6 +60,11 @@ public class TratamentoDeErros {
     @ExceptionHandler(NoResourceFoundException.class)
     public ResponseEntity<DadosErroMensagemDTO> tratarErroDeRota(){
        return erroJson(HttpStatus.NOT_FOUND, "Rota não encontrada");
+    }
+
+    @ExceptionHandler(PluggyIntegrationException.class)
+    public ResponseEntity<DadosErroMensagemDTO> tratarErroOpenFinance(PluggyIntegrationException ex) {
+        return erroJson(HttpStatus.BAD_GATEWAY, ex.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

@@ -1,5 +1,5 @@
-import { MESES_LABEL, state } from './state.js?v=4.4';
-import { apiFetch } from './api.js?v=4.4';
+import { MESES_LABEL, state } from './state.js?v=4.6';
+import { apiFetch } from './api.js?v=4.6';
 import {
     ICON_SVG,
     confirmarAcaoDestrutiva,
@@ -238,26 +238,43 @@ export function inicializarPlanejador(onDadosImportados) {
         btn.disabled = true;
         btn.textContent = 'Conectando...';
         try {
-            const contas = await apiFetch('/openfinance/contas');
+            const visao = await apiFetch('/openfinance/visao');
+            const conexoes = visao?.conexoes || [];
+            const contas = visao?.contas || [];
+            const investimentos = visao?.investimentos || [];
+
+            renderizarConexoesPluggy(conexoes);
+            document.getElementById('pluggyTotalContas').textContent = formatCurrency(visao?.totalSaldoContas || 0);
+            document.getElementById('pluggyTotalFaturas').textContent = formatCurrency(visao?.totalFaturaCartoes || 0);
+            document.getElementById('pluggyLimiteDisp').textContent = formatCurrency(visao?.totalLimiteDisponivel || 0);
+            document.getElementById('pluggyTotalInvestido').textContent = formatCurrency(visao?.totalInvestido || 0);
+            document.getElementById('pluggyKpisWrap')?.classList.toggle('hidden', conexoes.length === 0 && contas.length === 0);
+
+            renderizarInvestimentosPluggy(investimentos);
+
             const select = document.getElementById('selectContaPluggy');
             select.innerHTML = '';
-            (contas || []).forEach(c => {
+            contas.forEach(c => {
                 const opt = document.createElement('option');
                 opt.value = c.id;
-                opt.textContent = `${c.nome} (${c.tipo}) — ${formatCurrency(c.saldo)}`;
+                const prefixoBanco = c.instituicao ? `${c.instituicao} • ` : '';
+                const tipoRotulo = c.tipo === 'CREDIT' ? 'Cartão' : 'Conta';
+                opt.textContent = `${prefixoBanco}${c.nome} (${tipoRotulo}) — ${formatCurrency(c.saldo)}`;
                 select.appendChild(opt);
             });
-            if (!contas || contas.length === 0) {
-                showToast('Nenhuma conta retornada pelo Meu Pluggy.', 'error');
+
+            if (contas.length === 0) {
+                document.getElementById('pluggySyncControls')?.classList.add('hidden');
+                showToast('Conexões consultadas, mas nenhuma conta ativa retornou saldos ainda.', 'error');
             } else {
                 document.getElementById('pluggySyncControls')?.classList.remove('hidden');
-                showToast(`${contas.length} conta(s) carregada(s).`);
+                showToast(`${conexoes.length} conexão(ões) consultada(s) e ${contas.length} conta(s) carregada(s).`);
             }
         } catch (err) {
             showToast(err.message, 'error');
         } finally {
             btn.disabled = false;
-            btn.textContent = 'Carregar Contas';
+            btn.textContent = 'Atualizar Dados';
         }
     });
 
@@ -281,6 +298,7 @@ export function inicializarPlanejador(onDadosImportados) {
             previewItensAtual = Array.isArray(itens) ? itens : [];
             previewOrigemAtual = 'PLUGGY';
             renderizarPreviewImportacao();
+            document.getElementById('btnLimparArquivoExtrato')?.classList.toggle('hidden', previewItensAtual.length === 0);
             showToast(`${previewItensAtual.length} transação(ões) carregada(s) do Meu Pluggy.`);
         } catch (err) {
             showToast(err.message, 'error');
@@ -497,4 +515,62 @@ function renderizarPreviewImportacao() {
             <td data-label="Valor" class="text-right tabular"><strong>${formatCurrency(item.valor)}</strong></td>
         </tr>
     `).join('');
+}
+
+function renderizarConexoesPluggy(conexoes) {
+    const wrap = document.getElementById('pluggyConexoesWrap');
+    if (!wrap) return;
+    if (!Array.isArray(conexoes) || conexoes.length === 0) {
+        wrap.classList.add('hidden');
+        wrap.innerHTML = '';
+        return;
+    }
+
+    wrap.classList.remove('hidden');
+    wrap.innerHTML = conexoes.map(c => {
+        const st = (c.status || 'DESCONHECIDO').toUpperCase();
+        const badgeCls = st === 'UPDATED'
+            ? 'badge-paga'
+            : (st === 'UPDATING' ? 'badge-parcela' : 'badge-pendente');
+        const detalhe = c.detalheErro
+            ? `<small class="text-danger">${escapeHtml(c.detalheErro)}</small>`
+            : `<small class="text-muted">${c.totalContas} conta(s) • ${c.totalInvestimentos} invest.${c.ultimoSync ? ` • Sync ${escapeHtml(isoToBrDate(c.ultimoSync))}` : ''}</small>`;
+        return `
+            <div class="pluggy-conn-card">
+                <div class="pluggy-conn-head">
+                    <strong>${escapeHtml(c.instituicao)}</strong>
+                    <span class="badge ${badgeCls}">${escapeHtml(st)}</span>
+                </div>
+                ${detalhe}
+            </div>
+        `;
+    }).join('');
+}
+
+function renderizarInvestimentosPluggy(investimentos) {
+    const wrap = document.getElementById('pluggyInvestimentosWrap');
+    const tbody = document.getElementById('tbodyPluggyInvestimentos');
+    if (!wrap || !tbody) return;
+    if (!Array.isArray(investimentos) || investimentos.length === 0) {
+        wrap.classList.add('hidden');
+        tbody.innerHTML = '';
+        return;
+    }
+
+    wrap.classList.remove('hidden');
+    tbody.innerHTML = investimentos.map(inv => {
+        const rentParts = [];
+        if (inv.taxaAnual !== null && inv.taxaAnual !== undefined) rentParts.push(`${Number(inv.taxaAnual).toFixed(2)}% a.a.`);
+        if (inv.rendimento !== null && inv.rendimento !== undefined) rentParts.push(formatCurrency(inv.rendimento));
+        const rentTexto = rentParts.length > 0 ? rentParts.join(' • ') : '—';
+        return `
+            <tr>
+                <td data-label="Ativo"><strong>${escapeHtml(inv.nome)}</strong></td>
+                <td data-label="Instituição">${escapeHtml(inv.instituicao || '—')}</td>
+                <td data-label="Tipo">${escapeHtml(inv.subtipo || inv.tipo || '—')}</td>
+                <td data-label="Rentabilidade / Taxa" class="text-right tabular">${escapeHtml(rentTexto)}</td>
+                <td data-label="Saldo Atual" class="text-right tabular text-healthy"><strong>${formatCurrency(inv.saldo)}</strong></td>
+            </tr>
+        `;
+    }).join('');
 }

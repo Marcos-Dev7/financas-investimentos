@@ -1,0 +1,14 @@
+package com.marcosdev7.openfinance.dto;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+public record OpenFinanceVisaoDTO(
+        List<ConexaoPluggyDTO> conexoes,
+        List<ContaPluggyDTO> contas,
+        List<InvestimentoPluggyDTO> investimentos,
+        BigDecimal totalSaldoContas,
+        BigDecimal totalFaturaCartoes,
+        BigDecimal totalLimiteDisponivel,
+        BigDecimal totalInvestido
+) {}

@@ -2,6 +2,7 @@ package com.marcosdev7.openfinance.controller;
 
 import com.marcosdev7.openfinance.dto.ContaPluggyDTO;
 import com.marcosdev7.openfinance.dto.OpenFinanceStatusDTO;
+import com.marcosdev7.openfinance.dto.OpenFinanceVisaoDTO;
 import com.marcosdev7.openfinance.service.PluggyOpenFinanceService;
 import com.marcosdev7.planejador.dto.ItemImportadoPreviewDTO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -26,6 +27,12 @@ public class OpenFinanceController {
     @GetMapping("/status")
     public ResponseEntity<OpenFinanceStatusDTO> status() {
         return ResponseEntity.ok(pluggyOpenFinanceService.obterStatus());
+    }
+
+    @Operation(summary = "Retorna visão consolidada das conexões, contas, cartões e investimentos no Meu Pluggy")
+    @GetMapping("/visao")
+    public ResponseEntity<OpenFinanceVisaoDTO> visao() {
+        return ResponseEntity.ok(pluggyOpenFinanceService.obterVisaoCompleta());
     }
 
     @Operation(summary = "Lista as contas bancárias e cartões vinculados aos itens configurados no Meu Pluggy")
