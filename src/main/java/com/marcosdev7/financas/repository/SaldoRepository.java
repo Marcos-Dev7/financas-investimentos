@@ -22,4 +22,8 @@ public interface SaldoRepository extends JpaRepository<Saldo, Long> {
     List<Saldo> findByMesAndUsuarioIdIn(Mes mes, Collection<Long> usuarioIds);
 
     List<Saldo> findByMesAndAnoAndUsuarioIdIn(Mes mes, Integer ano, Collection<Long> usuarioIds);
+
+    List<Saldo> findByIsFixaTrueAndMesAndAno(Mes mes, Integer ano);
+
+    void deleteByUsuarioIdAndGrupoParcelamento(Long usuarioId, String grupoParcelamento);
 }

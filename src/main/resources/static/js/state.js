@@ -83,6 +83,7 @@ export const state = {
     despesas: [],
     despesasPrevias: [],
     saldos: [],
+    saldosPrevias: [],
     resumo: null,
     despesasFamilia: [],
     despesasFamiliaPrevias: [],
@@ -140,6 +141,8 @@ export function resetarEstadoSessao() {
     state.subAbaConta = 'conta';
     state.despesas = [];
     state.despesasPrevias = [];
+    state.saldos = [];
+    state.saldosPrevias = [];
     state.despesasFamilia = [];
     state.despesasFamiliaPrevias = [];
     state.filtroResponsavelFamilia = 'todos';

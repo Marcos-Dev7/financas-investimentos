@@ -6,6 +6,7 @@ import com.marcosdev7.financas.domain.Saldo;
 import com.marcosdev7.financas.repository.DespesaRepository;
 import com.marcosdev7.financas.repository.SaldoRepository;
 import com.marcosdev7.financas.service.DespesaService;
+import com.marcosdev7.financas.service.SaldoService;
 import com.marcosdev7.planejador.domain.MetaFinanceira;
 import com.marcosdev7.planejador.domain.OrcamentoCategoria;
 import com.marcosdev7.planejador.dto.*;
@@ -46,6 +47,8 @@ class PlanejadorServiceTest {
     private SaldoRepository saldoRepository;
     @Mock
     private DespesaService despesaService;
+    @Mock
+    private SaldoService saldoService;
 
     @InjectMocks
     private PlanejadorService planejadorService;
@@ -107,7 +110,7 @@ class PlanejadorServiceTest {
     @Test
     @DisplayName("Deve projetar fluxo de caixa cruzando virada de ano")
     void deveProjetarProximosMesesCruzandoAno() {
-        PlanejadorService serviceFixo = new PlanejadorService(orcamentoRepository, metaRepository, despesaRepository, saldoRepository, despesaService) {
+        PlanejadorService serviceFixo = new PlanejadorService(orcamentoRepository, metaRepository, despesaRepository, saldoRepository, despesaService, saldoService) {
             @Override
             protected YearMonth obterMesAnoAtual() {
                 return YearMonth.of(2026, 12);

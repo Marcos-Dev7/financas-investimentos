@@ -8,6 +8,7 @@ import com.marcosdev7.financas.dto.DespesaResponseDTO;
 import com.marcosdev7.financas.repository.DespesaRepository;
 import com.marcosdev7.financas.repository.SaldoRepository;
 import com.marcosdev7.financas.service.DespesaService;
+import com.marcosdev7.financas.service.SaldoService;
 import com.marcosdev7.planejador.domain.MetaFinanceira;
 import com.marcosdev7.planejador.domain.OrcamentoCategoria;
 import com.marcosdev7.planejador.dto.*;
@@ -39,16 +40,21 @@ public class PlanejadorService {
     private final DespesaRepository despesaRepository;
     private final SaldoRepository saldoRepository;
     private final DespesaService despesaService;
+    private final SaldoService saldoService;
 
     public ResumoPlanejadorResponseDTO obterResumo(Mes mes, Integer ano) {
         Usuario usuario = exigirUsuarioAutenticado();
         int anoAlvo = ano != null ? ano : YearMonth.now().getYear();
 
-        BigDecimal receitaTotal = saldoRepository.findByMesAndAnoAndUsuarioId(mes, anoAlvo, usuario.getId())
+        BigDecimal receitaLancada = saldoRepository.findByMesAndAnoAndUsuarioId(mes, anoAlvo, usuario.getId())
                 .stream()
                 .map(Saldo::getValor)
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal receitaPrevia = Optional.ofNullable(
+                saldoService.somarPreviaReceitasFixasMes(mes, anoAlvo)
+        ).orElse(BigDecimal.ZERO);
+        BigDecimal receitaTotal = receitaLancada.add(receitaPrevia);
 
         List<Despesa> despesasReais = Optional.ofNullable(
                 despesaRepository.findByMesAndAnoAndUsuarioId(mes, anoAlvo, usuario.getId())
@@ -206,12 +212,18 @@ public class PlanejadorService {
             Mes mes = Mes.values()[ym.getMonthValue() - 1];
             int ano = ym.getYear();
 
-            BigDecimal receitaPrevista = saldoRepository
+            BigDecimal receitaLancada = saldoRepository
                     .findByMesAndAnoAndUsuarioId(mes, ano, usuario.getId())
                     .stream()
                     .map(Saldo::getValor)
                     .filter(Objects::nonNull)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            BigDecimal receitaPreviaFixa = (i > 0 && i <= 6)
+                    ? Optional.ofNullable(saldoService.somarPreviaReceitasFixasMes(mes, ano)).orElse(BigDecimal.ZERO)
+                    : BigDecimal.ZERO;
+
+            BigDecimal receitaPrevista = receitaLancada.add(receitaPreviaFixa);
 
             BigDecimal despesasLancadas = Optional.ofNullable(
                     despesaRepository.somarTotalPorMesEAnoEUsuario(mes, ano, usuario.getId())

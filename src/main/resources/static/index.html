@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=4.2">
-    <link rel="stylesheet" href="/css/layout.css?v=4.2">
-    <link rel="stylesheet" href="/css/components.css?v=4.2">
-    <link rel="stylesheet" href="/css/reactbits.css?v=4.2">
+    <link rel="stylesheet" href="/css/tokens.css?v=4.3">
+    <link rel="stylesheet" href="/css/layout.css?v=4.3">
+    <link rel="stylesheet" href="/css/components.css?v=4.3">
+    <link rel="stylesheet" href="/css/reactbits.css?v=4.3">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -1427,13 +1427,39 @@
 
                 <div class="form-group">
                     <label for="saldoDescricao">Descrição da renda *</label>
-                    <input type="text" id="saldoDescricao" required minlength="3" maxlength="100" placeholder="Ex.: Salário, Freelance, Bônus">
+                    <input type="text" id="saldoDescricao" required minlength="3" maxlength="100" placeholder="Ex.: Salário, Freelance, Dívida do irmão">
                 </div>
 
                 <div class="form-row">
                     <div class="form-group">
                         <label for="saldoValor">Valor (R$) *</label>
                         <input type="number" id="saldoValor" required min="0.01" step="0.01" placeholder="0.00">
+                    </div>
+
+                    <div class="form-group" id="grupoSaldoParcelamentoWrap">
+                        <label for="saldoTotalParcelas">Meses / Parcelas (1 = única)</label>
+                        <input type="number" id="saldoTotalParcelas" min="1" max="120" value="1">
+                        <small class="form-hint" id="saldoParcelasHint">Lançamento único no mês selecionado</small>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="saldoMes">Mês de competência *</label>
+                        <select id="saldoMes" required>
+                            <option value="janeiro">Janeiro</option>
+                            <option value="fevereiro">Fevereiro</option>
+                            <option value="marco">Março</option>
+                            <option value="abril">Abril</option>
+                            <option value="maio">Maio</option>
+                            <option value="junho">Junho</option>
+                            <option value="julho">Julho</option>
+                            <option value="agosto">Agosto</option>
+                            <option value="setembro">Setembro</option>
+                            <option value="outubro">Outubro</option>
+                            <option value="novembro">Novembro</option>
+                            <option value="dezembro">Dezembro</option>
+                        </select>
                     </div>
 
                     <div class="form-group">
@@ -1443,21 +1469,17 @@
                 </div>
 
                 <div class="form-group">
-                    <label for="saldoMes">Mês de competência *</label>
-                    <select id="saldoMes" required>
-                        <option value="janeiro">Janeiro</option>
-                        <option value="fevereiro">Fevereiro</option>
-                        <option value="marco">Março</option>
-                        <option value="abril">Abril</option>
-                        <option value="maio">Maio</option>
-                        <option value="junho">Junho</option>
-                        <option value="julho">Julho</option>
-                        <option value="agosto">Agosto</option>
-                        <option value="setembro">Setembro</option>
-                        <option value="outubro">Outubro</option>
-                        <option value="novembro">Novembro</option>
-                        <option value="dezembro">Dezembro</option>
-                    </select>
+                    <label class="checkbox-inline">
+                        <input type="checkbox" id="saldoIsFixa">
+                        <span>Receita fixa mensal (repete todo mês e pode ser editada)</span>
+                    </label>
+                </div>
+
+                <div class="form-group">
+                    <label class="checkbox-inline">
+                        <input type="checkbox" id="saldoIsRecebida" checked>
+                        <span>Já recebida neste mês (desmarque para lançar como A receber)</span>
+                    </label>
                 </div>
 
                 <div class="modal-footer">
@@ -1531,6 +1553,6 @@
 
     <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=4.1"></script>
+    <script type="module" src="/js/main.js?v=4.3"></script>
 </body>
 </html>

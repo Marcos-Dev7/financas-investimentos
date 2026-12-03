@@ -919,6 +919,18 @@
     color: var(--text-primary);
 }
 
+.income-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin-top: var(--space-2);
+}
+
+.income-item.row-previa {
+    border-style: dashed;
+    opacity: 0.92;
+}
+
 .income-val {
     font-family: var(--font-mono);
     font-size: var(--text-base);

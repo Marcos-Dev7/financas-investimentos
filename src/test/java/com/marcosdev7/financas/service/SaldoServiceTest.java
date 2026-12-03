@@ -19,12 +19,14 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.mockito.ArgumentCaptor;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -187,5 +189,102 @@ class SaldoServiceTest {
         } finally {
             SecurityContextHolder.clearContext();
         }
+    }
+
+    @Test
+    @DisplayName("Deve gerar parcelas mensais sequenciais de receita cruzando virada de ano")
+    @SuppressWarnings("unchecked")
+    void deveGerarParcelasDeReceitaCruzandoAno() {
+        SaldoRequestDTO dto = new SaldoRequestDTO(
+                "Dívida do meu irmão",
+                new BigDecimal("250.00"),
+                Mes.NOVEMBRO,
+                2026,
+                false,
+                false,
+                3
+        );
+        when(saldoRepository.saveAll(anyList())).thenAnswer(inv -> inv.getArgument(0));
+
+        Saldo primeiro = saldoService.cadastrarSaldo(dto);
+
+        ArgumentCaptor<List<Saldo>> captor = ArgumentCaptor.forClass(List.class);
+        verify(saldoRepository).saveAll(captor.capture());
+        List<Saldo> parcelas = captor.getValue();
+
+        assertThat(parcelas).hasSize(3);
+        assertThat(primeiro).isSameAs(parcelas.getFirst());
+        assertThat(parcelas.get(0).getMes()).isEqualTo(Mes.NOVEMBRO);
+        assertThat(parcelas.get(0).getAno()).isEqualTo(2026);
+        assertThat(parcelas.get(1).getMes()).isEqualTo(Mes.DEZEMBRO);
+        assertThat(parcelas.get(1).getAno()).isEqualTo(2026);
+        assertThat(parcelas.get(2).getMes()).isEqualTo(Mes.JANEIRO);
+        assertThat(parcelas.get(2).getAno()).isEqualTo(2027);
+        assertThat(parcelas).allSatisfy(p -> {
+            assertThat(p.getIsRecebida()).isFalse();
+            assertThat(p.getIsFixa()).isFalse();
+            assertThat(p.getTotalParcelas()).isEqualTo(3);
+            assertThat(p.getGrupoParcelamento()).isNotBlank();
+        });
+        assertThat(parcelas.stream().map(Saldo::getGrupoParcelamento).distinct()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("Deve recusar receita marcada como fixa e parcelada ao mesmo tempo")
+    void deveRecusarReceitaFixaEParcelada() {
+        SaldoRequestDTO dto = new SaldoRequestDTO(
+                "Conflito",
+                new BigDecimal("1000.00"),
+                Mes.DEZEMBRO,
+                2026,
+                true,
+                true,
+                5
+        );
+
+        assertThatThrownBy(() -> saldoService.cadastrarSaldo(dto))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(saldoRepository);
+    }
+
+    @Test
+    @DisplayName("Deve marcar receita como recebida e permitir estornar recebimento")
+    void deveAlternarRecebimentoReceita() {
+        Saldo receita = new Saldo("Freela", new BigDecimal("600.00"), Mes.DEZEMBRO, 2026, false, false);
+        when(saldoRepository.findByIdAndUsuarioId(10L, 1L)).thenReturn(Optional.of(receita));
+        when(saldoRepository.save(any(Saldo.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        SaldoResponseDTO recebida = saldoService.marcarComoRecebido(10L);
+        assertThat(recebida.isRecebida()).isTrue();
+
+        SaldoResponseDTO estornada = saldoService.estornarRecebimento(10L);
+        assertThat(estornada.isRecebida()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Deve projetar prévias de receitas fixas sem duplicar quando o mês já tiver ajuste manual")
+    void deveProjetarPreviasReceitasFixasSemDuplicar() {
+        SaldoService serviceFixo = new SaldoService(saldoRepository) {
+            @Override
+            protected YearMonth obterMesAnoAtual() {
+                return YearMonth.of(2026, 12);
+            }
+        };
+
+        Saldo salarioFixo = new Saldo("Salário", new BigDecimal("5000.00"), Mes.DEZEMBRO, 2026, true, true);
+        Saldo valeFixo = new Saldo("Vale", new BigDecimal("800.00"), Mes.DEZEMBRO, 2026, true, true);
+        Saldo valeEditadoJan = new Saldo("vale", new BigDecimal("950.00"), Mes.JANEIRO, 2027, true, true);
+
+        when(saldoRepository.findByMesAndAnoAndUsuarioId(Mes.DEZEMBRO, 2026, 1L))
+                .thenReturn(List.of(salarioFixo, valeFixo));
+        when(saldoRepository.findByMesAndAnoAndUsuarioId(Mes.JANEIRO, 2027, 1L))
+                .thenReturn(List.of(valeEditadoJan));
+
+        List<SaldoResponseDTO> previas = serviceFixo.listarPreviasReceitasMes(Mes.JANEIRO, 2027);
+
+        assertThat(previas).hasSize(1);
+        assertThat(previas.getFirst().descricao()).isEqualTo("Salário");
+        assertThat(previas.getFirst().valor()).isEqualByComparingTo("5000.00");
+        assertThat(previas.getFirst().isFixa()).isTrue();
     }
 }

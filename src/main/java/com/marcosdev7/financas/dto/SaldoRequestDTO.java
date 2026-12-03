@@ -14,6 +14,12 @@ import java.math.BigDecimal;
 public record SaldoRequestDTO(@NotBlank @Size(min = 3, max = 100) String descricao,
                               @NotNull @Positive @DecimalMax("999999999.99") BigDecimal valor,
                               @NotNull Mes mes,
-                              @NotNull @Min(2000) @Max(2100) Integer ano
+                              @NotNull @Min(2000) @Max(2100) Integer ano,
+                              Boolean isFixa,
+                              Boolean isRecebida,
+                              @Min(1) @Max(120) Integer totalParcelas
 ) {
+    public SaldoRequestDTO(String descricao, BigDecimal valor, Mes mes, Integer ano) {
+        this(descricao, valor, mes, ano, null, null, null);
+    }
 }

@@ -23,6 +23,16 @@ public class Saldo {
     @Enumerated(EnumType.STRING)
     private Mes mes;
     private Integer ano;
+    @Column(name = "is_fixa", nullable = false)
+    private Boolean isFixa = false;
+    @Column(name = "is_recebida", nullable = false)
+    private Boolean isRecebida = true;
+    @Column(name = "parcela_atual")
+    private Integer parcelaAtual;
+    @Column(name = "total_parcelas")
+    private Integer totalParcelas;
+    @Column(name = "grupo_parcelamento", length = 36)
+    private String grupoParcelamento;
 
     @Setter
     @JsonIgnore
@@ -36,6 +46,8 @@ public class Saldo {
         this.valor = valor;
         this.mes = mes;
         this.ano = ano;
+        this.isFixa = false;
+        this.isRecebida = true;
     }
 
     public Saldo(String descricao, BigDecimal valor, Mes mes, Integer ano) {
@@ -43,6 +55,28 @@ public class Saldo {
         this.valor = valor;
         this.mes = mes;
         this.ano = ano;
+        this.isFixa = false;
+        this.isRecebida = true;
+    }
+
+    public Saldo(String descricao, BigDecimal valor, Mes mes, Integer ano, Boolean isFixa, Boolean isRecebida) {
+        this(descricao, valor, mes, ano);
+        this.isFixa = Boolean.TRUE.equals(isFixa);
+        this.isRecebida = isRecebida == null || Boolean.TRUE.equals(isRecebida);
+    }
+
+    public void definirParcelamento(Integer parcelaAtual, Integer totalParcelas, String grupoParcelamento) {
+        this.parcelaAtual = parcelaAtual;
+        this.totalParcelas = totalParcelas;
+        this.grupoParcelamento = grupoParcelamento;
+    }
+
+    public void marcarRecebida() {
+        this.isRecebida = true;
+    }
+
+    public void estornarRecebimento() {
+        this.isRecebida = false;
     }
 
     public void atualizarInformacoes(SaldoRequestDTO saldoRequestDTO) {
@@ -50,5 +84,7 @@ public class Saldo {
         if (saldoRequestDTO.mes() != null) { this.mes = saldoRequestDTO.mes();}
         if (saldoRequestDTO.valor() != null) {this.valor = saldoRequestDTO.valor();}
         if (saldoRequestDTO.ano() != null) {this.ano = saldoRequestDTO.ano();}
+        if (saldoRequestDTO.isFixa() != null) {this.isFixa = saldoRequestDTO.isFixa();}
+        if (saldoRequestDTO.isRecebida() != null) {this.isRecebida = saldoRequestDTO.isRecebida();}
     }
 }

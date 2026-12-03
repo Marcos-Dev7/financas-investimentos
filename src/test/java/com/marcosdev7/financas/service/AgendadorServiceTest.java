@@ -2,7 +2,9 @@ package com.marcosdev7.financas.service;
 
 import com.marcosdev7.financas.domain.Despesa;
 import com.marcosdev7.financas.domain.Mes;
+import com.marcosdev7.financas.domain.Saldo;
 import com.marcosdev7.financas.repository.DespesaRepository;
+import com.marcosdev7.financas.repository.SaldoRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,6 +27,9 @@ class AgendadorServiceTest {
 
     @Mock
     private DespesaRepository despesaRepository;
+
+    @Mock
+    private SaldoRepository saldoRepository;
 
     @InjectMocks
     private AgendadorService agendadorService;
@@ -71,7 +76,7 @@ class AgendadorServiceTest {
     @Test
     @DisplayName("Deve projetar corretamente na virada de Dezembro para Janeiro do ano seguinte")
     void deveProjetarNaViradaDeAno() {
-        AgendadorService viradaJan = new AgendadorService(despesaRepository) {
+        AgendadorService viradaJan = new AgendadorService(despesaRepository, saldoRepository) {
             @Override
             protected YearMonth obterMesAnoAtual() {
                 return YearMonth.of(2027, 1);
@@ -106,5 +111,42 @@ class AgendadorServiceTest {
         agendadorService.projetarDespesasMesSeguinte();
 
         verify(despesaRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Deve projetar receitas fixas na virada de Dezembro para Janeiro ignorando duplicatas")
+    void deveProjetarReceitasFixasNaViradaDeAno() {
+        com.marcosdev7.usuarios.domain.Usuario usuario = new com.marcosdev7.usuarios.domain.Usuario(7L, "Marcos", "m@e.com", "h");
+
+        AgendadorService viradaJan = new AgendadorService(despesaRepository, saldoRepository) {
+            @Override
+            protected YearMonth obterMesAnoAtual() {
+                return YearMonth.of(2027, 1);
+            }
+        };
+
+        Saldo salarioDez = new Saldo("Salário", new BigDecimal("5000.00"), Mes.DEZEMBRO, 2026, true, true);
+        salarioDez.setUsuario(usuario);
+        Saldo bonusDez = new Saldo("Bônus", new BigDecimal("1000.00"), Mes.DEZEMBRO, 2026, true, true);
+        bonusDez.setUsuario(usuario);
+        Saldo bonusJaEditadoJan = new Saldo("bônus", new BigDecimal("1200.00"), Mes.JANEIRO, 2027, true, true);
+
+        when(despesaRepository.findByIsFixaTrueAndMesAndAno(Mes.DEZEMBRO, 2026)).thenReturn(List.of());
+        when(saldoRepository.findByIsFixaTrueAndMesAndAno(Mes.DEZEMBRO, 2026))
+                .thenReturn(List.of(salarioDez, bonusDez));
+        when(saldoRepository.findByMesAndAnoAndUsuarioId(Mes.JANEIRO, 2027, 7L))
+                .thenReturn(List.of(bonusJaEditadoJan));
+
+        viradaJan.projetarDespesasMesSeguinte();
+
+        ArgumentCaptor<Saldo> captor = ArgumentCaptor.forClass(Saldo.class);
+        verify(saldoRepository).save(captor.capture());
+        Saldo projetado = captor.getValue();
+        assertThat(projetado.getDescricao()).isEqualTo("Salário");
+        assertThat(projetado.getValor()).isEqualByComparingTo("5000.00");
+        assertThat(projetado.getMes()).isEqualTo(Mes.JANEIRO);
+        assertThat(projetado.getAno()).isEqualTo(2027);
+        assertThat(projetado.getIsFixa()).isTrue();
+        assertThat(projetado.getIsRecebida()).isTrue();
     }
 }

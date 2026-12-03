@@ -162,4 +162,40 @@ class SaldoControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.mensagem").value("ID não encontrado"));
     }
+
+    @Test
+    @DisplayName("GET /saldos/previas - Deve listar prévias de receitas fixas para o mês e ano informados")
+    void deveListarPreviasDeReceitasFixas() throws Exception {
+        SaldoResponseDTO previa = new SaldoResponseDTO(null, "Salário", new BigDecimal("5000.00"), Mes.JANEIRO, 2027, true, false, null, null, null);
+        when(saldoService.listarPreviasReceitasMes(Mes.JANEIRO, 2027)).thenReturn(List.of(previa));
+
+        mockMvc.perform(get("/saldos/previas")
+                        .param("mes", "JANEIRO")
+                        .param("ano", "2027"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].descricao").value("Salário"))
+                .andExpect(jsonPath("$[0].isFixa").value(true));
+    }
+
+    @Test
+    @DisplayName("PATCH /saldos/{id}/receber - Deve marcar receita como recebida")
+    void deveMarcarReceitaComoRecebida() throws Exception {
+        SaldoResponseDTO recebida = new SaldoResponseDTO(1L, "Dívida Irmão", new BigDecimal("300.00"), Mes.DEZEMBRO, 2026, false, true, 1, 5, "grp");
+        when(saldoService.marcarComoRecebido(1L)).thenReturn(recebida);
+
+        mockMvc.perform(patch("/saldos/1/receber"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isRecebida").value(true));
+    }
+
+    @Test
+    @DisplayName("PATCH /saldos/{id}/estornar - Deve estornar recebimento da receita")
+    void deveEstornarRecebimentoDaReceita() throws Exception {
+        SaldoResponseDTO estornada = new SaldoResponseDTO(1L, "Dívida Irmão", new BigDecimal("300.00"), Mes.DEZEMBRO, 2026, false, false, 1, 5, "grp");
+        when(saldoService.estornarRecebimento(1L)).thenReturn(estornada);
+
+        mockMvc.perform(patch("/saldos/1/estornar"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.isRecebida").value(false));
+    }
 }

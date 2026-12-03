@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=4.0';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=4.0';
+} from './state.js?v=4.3';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=4.3';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -45,7 +45,7 @@ import {
     inicializarEntradaHero,
     inicializarSpotlightCards
 } from './reactbits.js?v=4.0';
-import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=4.1';
+import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=4.3';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -596,8 +596,12 @@ function renderizarDespesas() {
 
 async function carregarSaldos() {
     try {
-        const saldos = await apiFetch('/saldos');
+        const [saldos, previas] = await Promise.all([
+            apiFetch('/saldos'),
+            apiFetch(`/saldos/previas?mes=${state.mesAtual}&ano=${state.anoAtual}`).catch(() => [])
+        ]);
         state.saldos = Array.isArray(saldos) ? saldos : [];
+        state.saldosPrevias = Array.isArray(previas) ? previas : [];
         renderizarSaldos();
     } catch (err) {
         document.getElementById('listaSaldos').innerHTML = `<div class="empty-state">Erro ao carregar receitas (${escapeHtml(err.message)}).</div>`;
@@ -610,8 +614,11 @@ function renderizarSaldos() {
         !state.apenasSaldosMes ||
         ((s.mes || '').toLowerCase() === state.mesAtual && Number(s.ano) === Number(state.anoAtual))
     );
+    const itens = state.apenasSaldosMes
+        ? [...filtrados, ...(state.saldosPrevias || [])]
+        : filtrados;
 
-    if (filtrados.length === 0) {
+    if (itens.length === 0) {
         container.innerHTML = `
             <div class="empty-state">
                 Nenhuma receita cadastrada para <strong>${MESES_LABEL[state.mesAtual]} / ${state.anoAtual}</strong>.<br>
@@ -621,21 +628,53 @@ function renderizarSaldos() {
         return;
     }
 
-    container.innerHTML = filtrados.map(s => `
-        <div class="income-item rb-spotlight">
-            <div class="income-top">
-                <div class="income-info">
-                    <h4>${escapeHtml(s.descricao)}</h4>
-                    <span class="income-meta">${MESES_LABEL[(s.mes || '').toLowerCase()] || s.mes} / ${s.ano}</span>
-                </div>
-                <span class="income-val">${formatCurrency(s.valor)}</span>
-            </div>
-            <div class="income-bottom">
+    container.innerHTML = itens.map(s => {
+        const isPrevia = !s.id;
+        const isRecebida = s.isRecebida !== false;
+        const badges = [];
+
+        if (isPrevia) {
+            badges.push('<span class="badge-pill badge-previa">Prévia Fixa</span>');
+        }
+        if (s.isFixa) {
+            badges.push('<span class="badge-pill badge-fixa">Fixa</span>');
+        }
+        if (s.totalParcelas > 1) {
+            badges.push(`<span class="badge-pill badge-parcela">Parcela ${s.parcelaAtual}/${s.totalParcelas}</span>`);
+        }
+        if (!isPrevia) {
+            badges.push(isRecebida
+                ? '<span class="badge-pill badge-paga">Recebida</span>'
+                : '<span class="badge-pill badge-pendente">A receber</span>');
+        }
+
+        const acoesHtml = isPrevia
+            ? `<button type="button" class="btn btn-outline btn-sm" data-action="ajustar-previa-saldo" data-descricao="${escapeHtml(s.descricao)}" data-valor="${Number(s.valor || 0)}" data-mes="${escapeHtml((s.mes || state.mesAtual).toLowerCase())}" data-ano="${Number(s.ano || state.anoAtual)}">Ajustar no mês</button>`
+            : `
+                ${isRecebida
+                    ? `<button type="button" class="btn btn-outline btn-sm" data-action="estornar-saldo" data-id="${s.id}">Estornar</button>`
+                    : `<button type="button" class="btn btn-success btn-sm" data-action="receber-saldo" data-id="${s.id}">Receber</button>`}
                 <button type="button" class="btn btn-outline btn-sm" data-action="editar-saldo" data-id="${s.id}">Editar</button>
                 <button type="button" class="btn btn-danger-ghost btn-sm" data-action="excluir-saldo" data-id="${s.id}">Excluir</button>
+                ${s.grupoParcelamento && s.totalParcelas > 1
+                    ? `<button type="button" class="btn btn-danger-ghost btn-sm" data-action="excluir-grupo-saldo" data-id="${s.id}" title="Excluir todas as ${s.totalParcelas} parcelas desta série">Excluir série</button>`
+                    : ''}
+            `;
+
+        return `
+            <div class="income-item rb-spotlight ${isPrevia ? 'row-previa' : ''}">
+                <div class="income-top">
+                    <div class="income-info">
+                        <h4>${escapeHtml(s.descricao)}</h4>
+                        <span class="income-meta">${MESES_LABEL[(s.mes || '').toLowerCase()] || s.mes} / ${s.ano}</span>
+                        <div class="income-badges">${badges.join('')}</div>
+                    </div>
+                    <span class="income-val">${formatCurrency(s.valor)}</span>
+                </div>
+                <div class="income-bottom">${acoesHtml}</div>
             </div>
-        </div>
-    `).join('');
+        `;
+    }).join('');
 }
 
 /* ==========================================
@@ -1064,17 +1103,28 @@ async function estornarDespesa(id) {
     return alternarPagamentoDespesa(id, false);
 }
 
-function atualizarPreviaParcelamento() {
-    const chkFixa = document.getElementById('despesaIsFixa');
-    const inputParcelas = document.getElementById('despesaTotalParcelas');
-    const hint = document.getElementById('despesaParcelasHint');
-    if (!chkFixa || !inputParcelas || !hint) return;
+let saldoRecebidaAlteradaManual = false;
+
+function atualizarPreviaParcelamentoCampos({
+    chkFixaId,
+    inputParcelasId,
+    hintId,
+    valorId,
+    mesId,
+    anoId,
+    textoFixa,
+    textoUnico
+}) {
+    const chkFixa = document.getElementById(chkFixaId);
+    const inputParcelas = document.getElementById(inputParcelasId);
+    const hint = document.getElementById(hintId);
+    if (!chkFixa || !inputParcelas || !hint) return 1;
 
     if (chkFixa.checked) {
         inputParcelas.value = '1';
         inputParcelas.disabled = true;
-        hint.textContent = 'Despesa fixa mensal (não usa parcelamento)';
-        return;
+        hint.textContent = textoFixa;
+        return 1;
     }
 
     inputParcelas.disabled = false;
@@ -1082,9 +1132,9 @@ function atualizarPreviaParcelamento() {
     if (total > 1) {
         chkFixa.checked = false;
         chkFixa.disabled = true;
-        const valor = Number(document.getElementById('despesaValor')?.value || 0);
-        const mesInicio = document.getElementById('despesaMes')?.value || state.mesAtual;
-        const anoInicio = Number(document.getElementById('despesaAno')?.value || state.anoAtual);
+        const valor = Number(document.getElementById(valorId)?.value || 0);
+        const mesInicio = document.getElementById(mesId)?.value || state.mesAtual;
+        const anoInicio = Number(document.getElementById(anoId)?.value || state.anoAtual);
         const idxInicio = Math.max(0, MESES.indexOf(mesInicio));
         const totalMeses = idxInicio + total - 1;
         const mesFim = MESES[totalMeses % 12];
@@ -1093,7 +1143,39 @@ function atualizarPreviaParcelamento() {
         hint.textContent = `${total}x${valorTexto} (${MESES_LABEL[mesInicio]}/${anoInicio} até ${MESES_LABEL[mesFim]}/${anoFim})`;
     } else {
         chkFixa.disabled = false;
-        hint.textContent = 'Lançamento único no mês selecionado';
+        hint.textContent = textoUnico;
+    }
+    return total;
+}
+
+function atualizarPreviaParcelamento() {
+    atualizarPreviaParcelamentoCampos({
+        chkFixaId: 'despesaIsFixa',
+        inputParcelasId: 'despesaTotalParcelas',
+        hintId: 'despesaParcelasHint',
+        valorId: 'despesaValor',
+        mesId: 'despesaMes',
+        anoId: 'despesaAno',
+        textoFixa: 'Despesa fixa mensal (não usa parcelamento)',
+        textoUnico: 'Lançamento único no mês selecionado'
+    });
+}
+
+function atualizarPreviaParcelamentoSaldo() {
+    const total = atualizarPreviaParcelamentoCampos({
+        chkFixaId: 'saldoIsFixa',
+        inputParcelasId: 'saldoTotalParcelas',
+        hintId: 'saldoParcelasHint',
+        valorId: 'saldoValor',
+        mesId: 'saldoMes',
+        anoId: 'saldoAno',
+        textoFixa: 'Receita fixa mensal (não usa parcelamento)',
+        textoUnico: 'Lançamento único no mês selecionado'
+    });
+    const chkRecebida = document.getElementById('saldoIsRecebida');
+    const isCriacao = !document.getElementById('saldoId')?.value;
+    if (chkRecebida && isCriacao && !saldoRecebidaAlteradaManual) {
+        chkRecebida.checked = total <= 1;
     }
 }
 
@@ -1131,29 +1213,84 @@ async function excluirDespesa(id) {
     } catch (err) { showToast(err.message, 'error'); }
 }
 
+async function alternarRecebimentoSaldo(id, marcarRecebida) {
+    const item = state.saldos.find(s => s.id === id);
+    const statusAnterior = item ? (item.isRecebida !== false) : null;
+
+    if (item && statusAnterior !== marcarRecebida) {
+        item.isRecebida = marcarRecebida;
+        renderizarSaldos();
+    }
+
+    try {
+        const acao = marcarRecebida ? 'receber' : 'estornar';
+        const atualizado = await apiFetch(`/saldos/${id}/${acao}`, { method: 'PATCH' });
+        if (item && atualizado) {
+            Object.assign(item, atualizado);
+            renderizarSaldos();
+        }
+        showToast(marcarRecebida ? 'Receita marcada como recebida.' : 'Recebimento estornado para A receber.');
+        carregarResumoMes().catch(() => {});
+    } catch (err) {
+        if (item && statusAnterior !== null) {
+            item.isRecebida = statusAnterior;
+            renderizarSaldos();
+        }
+        showToast(err.message, 'error');
+    }
+}
+
 function abrirEditarSaldo(id) {
     const s = state.saldos.find(item => item.id === id);
     if (!s) return;
+    saldoRecebidaAlteradaManual = true;
     document.getElementById('modalSaldoTitulo').textContent = 'Editar Receita';
     document.getElementById('saldoId').value = s.id;
     document.getElementById('saldoDescricao').value = s.descricao;
     document.getElementById('saldoValor').value = s.valor;
     document.getElementById('saldoMes').value = (s.mes || state.mesAtual).toLowerCase();
     document.getElementById('saldoAno').value = s.ano;
+    const chkFixa = document.getElementById('saldoIsFixa');
+    chkFixa.disabled = false;
+    chkFixa.checked = Boolean(s.isFixa);
+    document.getElementById('saldoIsRecebida').checked = s.isRecebida !== false;
+    document.getElementById('grupoSaldoParcelamentoWrap')?.classList.add('hidden');
     abrirModalAcessivel(document.getElementById('modalSaldo'), document.getElementById('saldoDescricao'));
 }
 
-async function excluirSaldo(id) {
+function abrirAjustarPreviaSaldo(descricao, valor, mes, ano) {
+    saldoRecebidaAlteradaManual = true;
+    document.getElementById('formSaldo').reset();
+    document.getElementById('modalSaldoTitulo').textContent = 'Ajustar Receita Fixa no Mês';
+    document.getElementById('saldoId').value = '';
+    document.getElementById('saldoDescricao').value = descricao;
+    document.getElementById('saldoValor').value = valor;
+    document.getElementById('saldoMes').value = (mes || state.mesAtual).toLowerCase();
+    document.getElementById('saldoAno').value = ano || state.anoAtual;
+    const chkFixa = document.getElementById('saldoIsFixa');
+    chkFixa.disabled = false;
+    chkFixa.checked = true;
+    document.getElementById('saldoIsRecebida').checked = true;
+    document.getElementById('saldoTotalParcelas').value = '1';
+    document.getElementById('grupoSaldoParcelamentoWrap')?.classList.add('hidden');
+    abrirModalAcessivel(document.getElementById('modalSaldo'), document.getElementById('saldoValor'));
+}
+
+async function excluirSaldo(id, apagarGrupo = false) {
     const s = state.saldos.find(item => item.id === id);
+    const rotulo = apagarGrupo && s?.totalParcelas > 1
+        ? ` e todas as ${s.totalParcelas} parcelas da série`
+        : (s?.totalParcelas > 1 ? ` (parcela ${s.parcelaAtual}/${s.totalParcelas})` : '');
     const confirmado = await confirmarAcaoDestrutiva(
-        'Excluir Receita',
-        `Deseja realmente excluir a receita "${s?.descricao || 'selecionada'}"?`,
-        'Excluir Receita'
+        apagarGrupo ? 'Excluir Série de Receitas' : 'Excluir Receita',
+        `Deseja realmente excluir "${s?.descricao || 'selecionada'}"${rotulo}?`,
+        apagarGrupo ? 'Excluir Série' : 'Excluir Receita'
     );
     if (!confirmado) return;
     try {
-        await apiFetch(`/saldos/${id}`, { method: 'DELETE' });
-        showToast('Receita excluída.');
+        const query = apagarGrupo ? '?apagarGrupo=true' : '';
+        await apiFetch(`/saldos/${id}${query}`, { method: 'DELETE' });
+        showToast(apagarGrupo ? 'Série de receitas excluída.' : 'Receita excluída.');
         await atualizarTudo();
     } catch (err) { showToast(err.message, 'error'); }
 }
@@ -1285,10 +1422,36 @@ function registrarAcoesDelegadas() {
     document.getElementById('listaSaldos')?.addEventListener('click', (e) => {
         const btn = e.target.closest('button[data-action]');
         if (!btn) return;
+        const acao = btn.dataset.action;
+        if (acao === 'ajustar-previa-saldo') {
+            abrirAjustarPreviaSaldo(
+                btn.dataset.descricao || '',
+                Number(btn.dataset.valor || 0),
+                btn.dataset.mes || state.mesAtual,
+                Number(btn.dataset.ano || state.anoAtual)
+            );
+            return;
+        }
         const id = Number(btn.dataset.id);
         if (!Number.isFinite(id)) return;
-        if (btn.dataset.action === 'editar-saldo') abrirEditarSaldo(id);
-        else if (btn.dataset.action === 'excluir-saldo') excluirSaldo(id);
+        switch (acao) {
+            case 'receber-saldo':
+                dispararClickSpark(e.clientX, e.clientY);
+                alternarRecebimentoSaldo(id, true);
+                break;
+            case 'estornar-saldo':
+                alternarRecebimentoSaldo(id, false);
+                break;
+            case 'editar-saldo':
+                abrirEditarSaldo(id);
+                break;
+            case 'excluir-saldo':
+                excluirSaldo(id, false);
+                break;
+            case 'excluir-grupo-saldo':
+                excluirSaldo(id, true);
+                break;
+        }
     });
 
     document.getElementById('listaConvitesRecebidos')?.addEventListener('click', (e) => {
@@ -2156,12 +2319,27 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const modalSaldo = document.getElementById('modalSaldo');
     document.getElementById('btnNovoSaldo')?.addEventListener('click', () => {
+        saldoRecebidaAlteradaManual = false;
         document.getElementById('formSaldo').reset();
         document.getElementById('saldoId').value = '';
         document.getElementById('modalSaldoTitulo').textContent = 'Nova Receita';
         document.getElementById('saldoMes').value = state.mesAtual;
-        document.getElementById('saldoAno').value = new Date().getFullYear();
+        document.getElementById('saldoAno').value = state.anoAtual;
+        document.getElementById('saldoTotalParcelas').value = '1';
+        const chkFixa = document.getElementById('saldoIsFixa');
+        chkFixa.disabled = false;
+        chkFixa.checked = false;
+        document.getElementById('saldoIsRecebida').checked = true;
+        document.getElementById('grupoSaldoParcelamentoWrap')?.classList.remove('hidden');
+        atualizarPreviaParcelamentoSaldo();
         abrirModalAcessivel(modalSaldo, document.getElementById('saldoDescricao'));
+    });
+    document.getElementById('saldoIsRecebida')?.addEventListener('change', () => {
+        saldoRecebidaAlteradaManual = true;
+    });
+    ['saldoIsFixa', 'saldoTotalParcelas', 'saldoValor', 'saldoMes', 'saldoAno'].forEach(elId => {
+        document.getElementById(elId)?.addEventListener('input', atualizarPreviaParcelamentoSaldo);
+        document.getElementById(elId)?.addEventListener('change', atualizarPreviaParcelamentoSaldo);
     });
     const fecharSaldo = () => fecharModalAcessivel(modalSaldo);
     document.getElementById('btnFecharModalSaldo')?.addEventListener('click', fecharSaldo);
@@ -2170,11 +2348,18 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('formSaldo')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const id = document.getElementById('saldoId').value;
+        const wrapParcelasOculto = document.getElementById('grupoSaldoParcelamentoWrap')?.classList.contains('hidden');
+        const totalParcelas = (id || wrapParcelasOculto)
+            ? 1
+            : Math.max(1, Number(document.getElementById('saldoTotalParcelas').value || 1));
         const payload = {
             descricao: document.getElementById('saldoDescricao').value.trim(),
             valor: Number(document.getElementById('saldoValor').value),
             mes: document.getElementById('saldoMes').value,
-            ano: Number(document.getElementById('saldoAno').value)
+            ano: Number(document.getElementById('saldoAno').value),
+            isFixa: document.getElementById('saldoIsFixa').checked,
+            isRecebida: document.getElementById('saldoIsRecebida').checked,
+            ...(id ? {} : { totalParcelas })
         };
         try {
             if (id) {
@@ -2182,7 +2367,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 showToast('Receita atualizada.');
             } else {
                 await apiFetch('/saldos', { method: 'POST', body: JSON.stringify(payload) });
-                showToast('Receita cadastrada.');
+                showToast(totalParcelas > 1
+                    ? `Receita parcelada cadastrada (${totalParcelas} meses).`
+                    : 'Receita cadastrada.');
             }
             fecharSaldo();
             await atualizarTudo();

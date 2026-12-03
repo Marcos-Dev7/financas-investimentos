@@ -1,5 +1,5 @@
-import { MESES_LABEL, state } from './state.js?v=4.0';
-import { apiFetch } from './api.js?v=4.0';
+import { MESES_LABEL, state } from './state.js?v=4.3';
+import { apiFetch } from './api.js?v=4.3';
 import {
     ICON_SVG,
     confirmarAcaoDestrutiva,

@@ -21,9 +21,16 @@ public class CalculoService {
     }
 
     public SobraMesResponseDTO calculaSobraLivreMes(Mes mes, Integer ano) {
-        var receitaTotal = ano == null
+        var receitaLancada = ano == null
                 ? saldoService.somarTotalEntradas(mes)
                 : saldoService.somarTotalEntradas(mes, ano);
+        var receitasPreviasFixas = Optional.ofNullable(
+                ano == null ? BigDecimal.ZERO : saldoService.somarPreviaReceitasFixasMes(mes, ano)
+        ).orElse(BigDecimal.ZERO);
+        var receitaTotal = receitaLancada.add(receitasPreviasFixas);
+        var receitaRecebida = Optional.ofNullable(
+                saldoService.somarEntradasRecebidas(mes, ano)
+        ).orElse(receitaLancada);
         var despesasPagas = ano == null
                 ? despesaService.somarSaidaMes(mes)
                 : despesaService.somarSaidaMes(mes, ano);
@@ -35,7 +42,7 @@ public class CalculoService {
         ).orElse(BigDecimal.ZERO);
         var bruto = despesasBrutasLancadas.add(despesasPreviasFixas);
 
-        var saldoCaixaAtual = receitaTotal.subtract(despesasPagas);
+        var saldoCaixaAtual = receitaRecebida.subtract(despesasPagas);
         var saldoPrevisto = receitaTotal.subtract(bruto);
         Status status;
 
