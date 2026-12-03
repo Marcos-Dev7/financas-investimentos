@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=4.4">
-    <link rel="stylesheet" href="/css/layout.css?v=4.4">
-    <link rel="stylesheet" href="/css/components.css?v=4.4">
-    <link rel="stylesheet" href="/css/reactbits.css?v=4.4">
+    <link rel="stylesheet" href="/css/tokens.css?v=4.5">
+    <link rel="stylesheet" href="/css/layout.css?v=4.5">
+    <link rel="stylesheet" href="/css/components.css?v=4.5">
+    <link rel="stylesheet" href="/css/reactbits.css?v=4.5">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -1255,8 +1255,10 @@
                                 <label for="arquivoExtratoInput">Arquivo .csv, .ofx ou .pdf (máx. 1 MB)</label>
                                 <input type="file" id="arquivoExtratoInput" accept=".csv,.ofx,.pdf,text/csv,application/x-ofx,application/pdf">
                             </div>
-                            <button type="button" class="btn btn-outline hidden" id="btnLimparArquivoExtrato">Remover arquivo</button>
-                            <button type="submit" class="btn btn-primary" id="btnAnalisarExtrato">Analisar Extrato</button>
+                            <div class="planner-upload-actions">
+                                <button type="button" class="btn btn-outline hidden" id="btnLimparArquivoExtrato">Remover arquivo</button>
+                                <button type="submit" class="btn btn-primary" id="btnAnalisarExtrato">Analisar Extrato</button>
+                            </div>
                         </form>
 
                         <div id="previewImportacaoWrap" class="hidden planner-preview-wrap">
