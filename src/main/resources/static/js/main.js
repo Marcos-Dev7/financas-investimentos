@@ -45,7 +45,7 @@ import {
     inicializarEntradaHero,
     inicializarSpotlightCards
 } from './reactbits.js?v=4.0';
-import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=4.0';
+import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=4.1';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS

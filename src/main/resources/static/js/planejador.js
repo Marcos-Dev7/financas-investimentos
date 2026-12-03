@@ -465,13 +465,13 @@ function renderizarPreviewImportacao() {
                 </div>
             </td>
             <td data-label="Tipo">
-                <select data-field="tipo" ${item.jaImportado ? 'disabled' : ''}>
+                <select class="planner-cell-control" data-field="tipo" ${item.jaImportado ? 'disabled' : ''}>
                     <option value="DESPESA" ${item.tipo === 'DESPESA' ? 'selected' : ''}>Despesa</option>
                     <option value="RECEITA" ${item.tipo === 'RECEITA' ? 'selected' : ''}>Receita</option>
                 </select>
             </td>
             <td data-label="Categoria">
-                <input type="text" data-field="categoria" list="listaCategorias" value="${escapeHtml(item.categoriaSugerida || 'Outros')}" ${item.jaImportado ? 'disabled' : ''}>
+                <input class="planner-cell-control" type="text" data-field="categoria" list="listaCategorias" value="${escapeHtml(item.categoriaSugerida || 'Outros')}" ${item.jaImportado ? 'disabled' : ''}>
             </td>
             <td data-label="Valor" class="text-right tabular"><strong>${formatCurrency(item.valor)}</strong></td>
         </tr>

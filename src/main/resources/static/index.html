@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=4.0">
-    <link rel="stylesheet" href="/css/layout.css?v=4.0">
-    <link rel="stylesheet" href="/css/components.css?v=4.0">
-    <link rel="stylesheet" href="/css/reactbits.css?v=4.0">
+    <link rel="stylesheet" href="/css/tokens.css?v=4.1">
+    <link rel="stylesheet" href="/css/layout.css?v=4.1">
+    <link rel="stylesheet" href="/css/components.css?v=4.1">
+    <link rel="stylesheet" href="/css/reactbits.css?v=4.1">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -1085,19 +1085,19 @@
 
             <!-- TELA 4: PLANEJADOR FINANCEIRO & INTEGRAÇÕES -->
             <section id="plannerView" class="container main-content hidden" aria-label="Planejador Financeiro">
-                <div class="panel-card planner-hero-card">
-                    <div class="panel-header-row">
+                <div class="panel planner-hero-card">
+                    <div class="panel-header">
                         <div>
-                            <h2 class="panel-title">Planejador Financeiro</h2>
+                            <h2>Planejador Financeiro</h2>
                             <p class="panel-subtitle">Tetos por categoria, metas de reserva, projeção futura e importação de extratos</p>
                         </div>
                         <span class="badge badge-fixa" id="plannerPeriodoBadge">Competência</span>
                     </div>
 
-                    <div class="account-tabs" id="plannerTabsList" role="tablist" aria-label="Áreas do Planejador">
-                        <button type="button" class="account-tab active" role="tab" aria-selected="true" data-planner-tab="orcamento">Orçamento &amp; Tetos</button>
-                        <button type="button" class="account-tab" role="tab" aria-selected="false" data-planner-tab="metas">Metas &amp; Projeção</button>
-                        <button type="button" class="account-tab" role="tab" aria-selected="false" data-planner-tab="importar">Importar &amp; Open Finance</button>
+                    <div class="filter-tabs planner-tabs" id="plannerTabsList" role="tablist" aria-label="Áreas do Planejador">
+                        <button type="button" class="filter-btn active" role="tab" aria-selected="true" data-planner-tab="orcamento">Orçamento &amp; Tetos</button>
+                        <button type="button" class="filter-btn" role="tab" aria-selected="false" data-planner-tab="metas">Metas &amp; Projeção</button>
+                        <button type="button" class="filter-btn" role="tab" aria-selected="false" data-planner-tab="importar">Importar &amp; Open Finance</button>
                     </div>
                 </div>
 
@@ -1105,23 +1105,32 @@
                 <div class="planner-panel" data-planner-panel="orcamento">
                     <div class="planner-rule-grid">
                         <article class="kpi-card rb-spotlight">
-                            <span class="kpi-label">50% Essenciais (sugestão)</span>
+                            <div class="kpi-header">
+                                <span class="kpi-label">50% Essenciais (sugestão)</span>
+                            </div>
                             <div class="kpi-val tabular" id="regra50Valor">R$ 0,00</div>
+                            <div class="kpi-subtext">Moradia, contas, mercado e transporte</div>
                         </article>
                         <article class="kpi-card rb-spotlight">
-                            <span class="kpi-label">30% Estilo de vida (sugestão)</span>
+                            <div class="kpi-header">
+                                <span class="kpi-label">30% Estilo de vida (sugestão)</span>
+                            </div>
                             <div class="kpi-val tabular" id="regra30Valor">R$ 0,00</div>
+                            <div class="kpi-subtext">Lazer, delivery, assinaturas e compras</div>
                         </article>
                         <article class="kpi-card kpi-balance rb-spotlight">
-                            <span class="kpi-label">20% Reserva &amp; Metas (sugestão)</span>
+                            <div class="kpi-header">
+                                <span class="kpi-label">20% Reserva &amp; Metas (sugestão)</span>
+                            </div>
                             <div class="kpi-val text-healthy tabular" id="regra20Valor">R$ 0,00</div>
+                            <div class="kpi-subtext">Reserva de emergência e objetivos</div>
                         </article>
                     </div>
 
-                    <div class="panel-card">
-                        <div class="panel-header-row">
+                    <div class="panel">
+                        <div class="panel-header">
                             <div>
-                                <h3 class="panel-title">Tetos de Gasto por Categoria</h3>
+                                <h3>Tetos de Gasto por Categoria</h3>
                                 <p class="panel-subtitle">Compare o gasto real + prévias fixas contra seu limite do mês</p>
                             </div>
                         </div>
@@ -1144,10 +1153,10 @@
 
                 <!-- Sub-aba 2: Metas & Projeção 6-12 meses -->
                 <div class="planner-panel hidden" data-planner-panel="metas">
-                    <div class="panel-card">
-                        <div class="panel-header-row">
+                    <div class="panel">
+                        <div class="panel-header">
                             <div>
-                                <h3 class="panel-title">Metas &amp; Reserva de Emergência</h3>
+                                <h3>Metas &amp; Reserva de Emergência</h3>
                                 <p class="panel-subtitle">Acompanhe objetivos e calcule em quantos meses você chega lá</p>
                             </div>
                         </div>
@@ -1175,10 +1184,10 @@
                         <div id="listaMetasFinanceiras" class="goals-grid"></div>
                     </div>
 
-                    <div class="panel-card">
-                        <div class="panel-header-row">
+                    <div class="panel">
+                        <div class="panel-header">
                             <div>
-                                <h3 class="panel-title">Projeção de Fluxo de Caixa</h3>
+                                <h3>Projeção de Fluxo de Caixa</h3>
                                 <p class="panel-subtitle">Cruzando receitas + despesas lançadas + parcelas + prévias fixas futuras</p>
                             </div>
                             <div class="filter-tabs" role="group" aria-label="Horizonte da projeção">
@@ -1207,10 +1216,10 @@
 
                 <!-- Sub-aba 3: Importar CSV/OFX & Meu Pluggy Privado -->
                 <div class="planner-panel hidden" data-planner-panel="importar">
-                    <div class="panel-card hidden" id="cardOpenFinancePrivado">
-                        <div class="panel-header-row">
+                    <div class="panel hidden" id="cardOpenFinancePrivado">
+                        <div class="panel-header">
                             <div>
-                                <h3 class="panel-title">Open Finance — Meu Pluggy (Privado)</h3>
+                                <h3>Open Finance — Meu Pluggy (Privado)</h3>
                                 <p class="panel-subtitle" id="openFinanceStatusTexto">Conectado via credenciais do servidor.</p>
                             </div>
                             <button type="button" class="btn btn-primary btn-sm" id="btnCarregarContasPluggy">Carregar Contas</button>
@@ -1233,10 +1242,10 @@
                         </div>
                     </div>
 
-                    <div class="panel-card">
-                        <div class="panel-header-row">
+                    <div class="panel">
+                        <div class="panel-header">
                             <div>
-                                <h3 class="panel-title">Importar Extrato Bancário / Fatura (CSV ou OFX)</h3>
+                                <h3>Importar Extrato Bancário / Fatura (CSV ou OFX)</h3>
                                 <p class="panel-subtitle">100% gratuito e seguro: revise, ajuste categorias e evite duplicidades antes de salvar</p>
                             </div>
                         </div>
@@ -1249,9 +1258,9 @@
                             <button type="submit" class="btn btn-primary" id="btnAnalisarExtrato">Analisar Extrato</button>
                         </form>
 
-                        <div id="previewImportacaoWrap" class="hidden" style="margin-top: 1.25rem;">
-                            <div class="panel-header-row" style="margin-bottom: 0.75rem;">
-                                <h4 class="sub-box-title" style="margin: 0;">Prévia para Conferência</h4>
+                        <div id="previewImportacaoWrap" class="hidden planner-preview-wrap">
+                            <div class="panel-header">
+                                <h3>Prévia para Conferência</h3>
                                 <button type="button" class="btn btn-pay" id="btnConfirmarImportacao">Importar Selecionados</button>
                             </div>
                             <div class="table-responsive">
@@ -1522,6 +1531,6 @@
 
     <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=4.0"></script>
+    <script type="module" src="/js/main.js?v=4.1"></script>
 </body>
 </html>
