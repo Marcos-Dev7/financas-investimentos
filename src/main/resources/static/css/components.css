@@ -2000,7 +2000,7 @@
 }
 
 .planner-goal-form {
-    grid-template-columns: 1.4fr 1fr 1fr 1fr auto;
+    grid-template-columns: minmax(180px, 1.5fr) repeat(3, minmax(110px, 1fr)) auto;
 }
 
 .planner-upload-form {
@@ -2016,6 +2016,15 @@
 .planner-upload-form .form-group,
 .planner-pluggy-controls .form-group {
     margin-bottom: 0;
+}
+
+.planner-inline-form .btn,
+.planner-goal-form .btn,
+.planner-upload-form .btn,
+.planner-pluggy-controls .btn {
+    min-height: var(--touch-target-min);
+    height: var(--touch-target-min);
+    align-self: end;
 }
 
 .planner-preview-wrap {

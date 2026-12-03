@@ -128,6 +128,8 @@ class PlanejadorServiceTest {
         assertThat(projecao.get(0).saldoProjetado()).isEqualByComparingTo("2000.00");
         assertThat(projecao.get(1).mes()).isEqualTo(Mes.JANEIRO);
         assertThat(projecao.get(1).ano()).isEqualTo(2027);
-        assertThat(projecao.get(1).saldoProjetado()).isEqualByComparingTo("2500.00");
+        assertThat(projecao.get(1).receitasPrevistas()).isEqualByComparingTo("0.00");
+        assertThat(projecao.get(1).saldoProjetado()).isEqualByComparingTo("-2500.00");
+        assertThat(projecao.get(1).status()).isEqualTo("DEFICIT");
     }
 }

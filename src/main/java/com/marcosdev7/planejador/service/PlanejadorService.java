@@ -198,14 +198,6 @@ public class PlanejadorService {
         Usuario usuario = exigirUsuarioAutenticado();
         int totalMeses = Math.max(1, Math.min(12, quantidadeMeses));
         YearMonth ymAtual = obterMesAnoAtual();
-        Mes mesAtualEnum = Mes.values()[ymAtual.getMonthValue() - 1];
-
-        BigDecimal receitaBaseAtual = saldoRepository
-                .findByMesAndAnoAndUsuarioId(mesAtualEnum, ymAtual.getYear(), usuario.getId())
-                .stream()
-                .map(Saldo::getValor)
-                .filter(Objects::nonNull)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         List<ProjecaoMesResponseDTO> projecao = new ArrayList<>(totalMeses);
 
@@ -214,16 +206,12 @@ public class PlanejadorService {
             Mes mes = Mes.values()[ym.getMonthValue() - 1];
             int ano = ym.getYear();
 
-            BigDecimal receitasDoMes = saldoRepository
+            BigDecimal receitaPrevista = saldoRepository
                     .findByMesAndAnoAndUsuarioId(mes, ano, usuario.getId())
                     .stream()
                     .map(Saldo::getValor)
                     .filter(Objects::nonNull)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-            BigDecimal receitaPrevista = (i > 0 && receitasDoMes.compareTo(BigDecimal.ZERO) == 0)
-                    ? receitaBaseAtual
-                    : receitasDoMes;
 
             BigDecimal despesasLancadas = Optional.ofNullable(
                     despesaRepository.somarTotalPorMesEAnoEUsuario(mes, ano, usuario.getId())
