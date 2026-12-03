@@ -1,0 +1,479 @@
+import { MESES_LABEL, state } from './state.js?v=4.0';
+import { apiFetch } from './api.js?v=4.0';
+import {
+    ICON_SVG,
+    confirmarAcaoDestrutiva,
+    escapeHtml,
+    formatCurrency,
+    isoToBrDate,
+    showToast
+} from './ui.js?v=4.0';
+
+let onDadosImportadosCallback = null;
+let previewItensAtual = [];
+let previewOrigemAtual = 'CSV';
+let subAbaAtual = 'orcamento';
+let horizonteProjecao = 6;
+let pluggyInicializado = false;
+
+export function inicializarPlanejador(onDadosImportados) {
+    onDadosImportadosCallback = onDadosImportados;
+
+    const tabsList = document.getElementById('plannerTabsList');
+    tabsList?.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-planner-tab]');
+        if (!btn) return;
+        selecionarSubAbaPlanejador(btn.dataset.plannerTab);
+    });
+
+    document.getElementById('formOrcamentoCategoria')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const categoria = document.getElementById('orcamentoCategoriaInput').value.trim();
+        const limiteValor = Number(document.getElementById('orcamentoLimiteInput').value);
+        try {
+            await apiFetch('/planejador/orcamentos', {
+                method: 'POST',
+                body: JSON.stringify({
+                    categoria,
+                    mes: state.mesAtual,
+                    ano: state.anoAtual,
+                    limiteValor
+                })
+            });
+            document.getElementById('formOrcamentoCategoria').reset();
+            showToast('Teto de orçamento salvo.');
+            await carregarResumoOrcamento();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    });
+
+    document.getElementById('listaOrcamentos')?.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-action="remover-orcamento"]');
+        if (!btn) return;
+        const id = Number(btn.dataset.id);
+        if (!Number.isFinite(id)) return;
+        try {
+            await apiFetch(`/planejador/orcamentos/${id}`, { method: 'DELETE' });
+            showToast('Orçamento removido.');
+            await carregarResumoOrcamento();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    });
+
+    document.getElementById('formNovaMeta')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+            await apiFetch('/planejador/metas', {
+                method: 'POST',
+                body: JSON.stringify({
+                    titulo: document.getElementById('metaTituloInput').value.trim(),
+                    valorAlvo: Number(document.getElementById('metaValorAlvoInput').value),
+                    valorAtual: Number(document.getElementById('metaValorAtualInput').value || 0),
+                    aporteMensalDesejado: Number(document.getElementById('metaAporteMensalInput').value || 0)
+                })
+            });
+            document.getElementById('formNovaMeta').reset();
+            showToast('Meta financeira criada.');
+            await carregarMetas();
+        } catch (err) {
+            showToast(err.message, 'error');
+        }
+    });
+
+    document.getElementById('listaMetasFinanceiras')?.addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn) return;
+        const id = Number(btn.dataset.id);
+        if (!Number.isFinite(id)) return;
+
+        if (btn.dataset.action === 'aportar-meta') {
+            const input = btn.closest('.goal-card')?.querySelector('input[data-aporte-input]');
+            const valor = Number(input?.value || 0);
+            if (!Number.isFinite(valor) || valor <= 0) {
+                showToast('Informe um valor positivo para o aporte.', 'error');
+                input?.focus();
+                return;
+            }
+            try {
+                await apiFetch(`/planejador/metas/${id}/aportar`, {
+                    method: 'POST',
+                    body: JSON.stringify({ valor })
+                });
+                showToast('Aporte registrado na meta!');
+                await carregarMetas();
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        } else if (btn.dataset.action === 'excluir-meta') {
+            const ok = await confirmarAcaoDestrutiva(
+                'Excluir Meta',
+                `Deseja excluir a meta "${btn.dataset.titulo || 'selecionada'}"?`,
+                'Excluir Meta'
+            );
+            if (!ok) return;
+            try {
+                await apiFetch(`/planejador/metas/${id}`, { method: 'DELETE' });
+                showToast('Meta excluída.');
+                await carregarMetas();
+            } catch (err) {
+                showToast(err.message, 'error');
+            }
+        }
+    });
+
+    document.querySelectorAll('[data-projecao-meses]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            horizonteProjecao = Number(btn.dataset.projecaoMeses || 6);
+            document.querySelectorAll('[data-projecao-meses]').forEach(b => {
+                b.classList.toggle('active', Number(b.dataset.projecaoMeses) === horizonteProjecao);
+            });
+            await carregarProjecao();
+        });
+    });
+
+    document.getElementById('formImportarExtrato')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const fileInput = document.getElementById('arquivoExtratoInput');
+        const arquivo = fileInput?.files?.[0];
+        if (!arquivo) {
+            showToast('Selecione um arquivo CSV ou OFX.', 'error');
+            return;
+        }
+        const formData = new FormData();
+        formData.append('file', arquivo);
+        const btn = document.getElementById('btnAnalisarExtrato');
+        btn.disabled = true;
+        btn.textContent = 'Analisando...';
+        try {
+            const itens = await apiFetch('/planejador/importar/preview', {
+                method: 'POST',
+                body: formData
+            });
+            previewItensAtual = Array.isArray(itens) ? itens : [];
+            previewOrigemAtual = previewItensAtual[0]?.origem || 'CSV';
+            renderizarPreviewImportacao();
+            showToast(`${previewItensAtual.length} transação(ões) encontradas no extrato.`);
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Analisar Extrato';
+        }
+    });
+
+    document.getElementById('btnConfirmarImportacao')?.addEventListener('click', async () => {
+        const selecionados = [];
+        document.querySelectorAll('#tbodyPreviewImportacao tr[data-idx]').forEach(tr => {
+            const chk = tr.querySelector('input[type="checkbox"]');
+            if (!chk?.checked) return;
+            const idx = Number(tr.dataset.idx);
+            const base = previewItensAtual[idx];
+            if (!base) return;
+            const catInput = tr.querySelector('input[data-field="categoria"]');
+            const tipoSel = tr.querySelector('select[data-field="tipo"]');
+            selecionados.push({
+                externalTxId: base.externalTxId,
+                descricao: base.descricao,
+                valor: base.valor,
+                tipo: tipoSel?.value || base.tipo,
+                data: base.data,
+                categoria: catInput?.value.trim() || base.categoriaSugerida || 'Outros',
+                isFixa: false
+            });
+        });
+
+        if (selecionados.length === 0) {
+            showToast('Marque pelo menos um lançamento novo para importar.', 'error');
+            return;
+        }
+
+        const btn = document.getElementById('btnConfirmarImportacao');
+        btn.disabled = true;
+        try {
+            const resp = await apiFetch('/planejador/importar/confirmar', {
+                method: 'POST',
+                body: JSON.stringify({
+                    origem: previewOrigemAtual,
+                    itens: selecionados
+                })
+            });
+            showToast(resp?.mensagem || 'Importação concluída!');
+            previewItensAtual = [];
+            renderizarPreviewImportacao();
+            if (typeof onDadosImportadosCallback === 'function') {
+                await onDadosImportadosCallback();
+            }
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    document.getElementById('btnCarregarContasPluggy')?.addEventListener('click', async () => {
+        const btn = document.getElementById('btnCarregarContasPluggy');
+        btn.disabled = true;
+        btn.textContent = 'Conectando...';
+        try {
+            const contas = await apiFetch('/openfinance/contas');
+            const select = document.getElementById('selectContaPluggy');
+            select.innerHTML = '';
+            (contas || []).forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c.id;
+                opt.textContent = `${c.nome} (${c.tipo}) — ${formatCurrency(c.saldo)}`;
+                select.appendChild(opt);
+            });
+            if (!contas || contas.length === 0) {
+                showToast('Nenhuma conta retornada pelo Meu Pluggy.', 'error');
+            } else {
+                document.getElementById('pluggySyncControls')?.classList.remove('hidden');
+                showToast(`${contas.length} conta(s) carregada(s).`);
+            }
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Carregar Contas';
+        }
+    });
+
+    document.getElementById('btnBuscarTxPluggy')?.addEventListener('click', async () => {
+        const accountId = document.getElementById('selectContaPluggy')?.value;
+        const de = document.getElementById('pluggyDataDe')?.value || '';
+        const ate = document.getElementById('pluggyDataAte')?.value || '';
+        if (!accountId) {
+            showToast('Selecione uma conta primeiro.', 'error');
+            return;
+        }
+        const params = new URLSearchParams({ accountId });
+        if (de) params.set('de', de);
+        if (ate) params.set('ate', ate);
+
+        const btn = document.getElementById('btnBuscarTxPluggy');
+        btn.disabled = true;
+        btn.textContent = 'Sincronizando...';
+        try {
+            const itens = await apiFetch(`/openfinance/transacoes?${params.toString()}`);
+            previewItensAtual = Array.isArray(itens) ? itens : [];
+            previewOrigemAtual = 'PLUGGY';
+            renderizarPreviewImportacao();
+            showToast(`${previewItensAtual.length} transação(ões) carregada(s) do Meu Pluggy.`);
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Buscar Transações';
+        }
+    });
+}
+
+export async function carregarPlanejador() {
+    if (!state.token) return;
+    await Promise.all([
+        carregarResumoOrcamento(),
+        carregarMetas(),
+        carregarProjecao(),
+        verificarStatusOpenFinance()
+    ]);
+}
+
+function selecionarSubAbaPlanejador(tabKey) {
+    subAbaAtual = tabKey || 'orcamento';
+    document.querySelectorAll('#plannerTabsList [data-planner-tab]').forEach(btn => {
+        const active = btn.dataset.plannerTab === subAbaAtual;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-planner-panel]').forEach(panel => {
+        panel.classList.toggle('hidden', panel.dataset.plannerPanel !== subAbaAtual);
+    });
+}
+
+async function carregarResumoOrcamento() {
+    try {
+        const dados = await apiFetch(`/planejador/resumo?mes=${state.mesAtual}&ano=${state.anoAtual}`);
+        if (!dados) return;
+
+        document.getElementById('plannerPeriodoBadge').textContent = `${MESES_LABEL[state.mesAtual]} / ${state.anoAtual}`;
+        document.getElementById('regra50Valor').textContent = formatCurrency(dados.regra50Essenciais);
+        document.getElementById('regra30Valor').textContent = formatCurrency(dados.regra30Desejos);
+        document.getElementById('regra20Valor').textContent = formatCurrency(dados.regra20Reserva);
+
+        const container = document.getElementById('listaOrcamentos');
+        const itens = dados.orcamentos || [];
+        if (itens.length === 0) {
+            container.innerHTML = `<div class="empty-state-sm">Nenhum teto definido para <strong>${MESES_LABEL[state.mesAtual]} / ${state.anoAtual}</strong>. Defina limites acima para acompanhar seus gastos por categoria.</div>`;
+            return;
+        }
+
+        container.innerHTML = itens.map(o => {
+            const pct = Math.min(100, Math.round(Number(o.percentualUso || 0)));
+            const statusMap = {
+                SAUDAVEL: { cls: 'badge-paga', barCls: '', icon: ICON_SVG.check, label: 'Saudável' },
+                ATENCAO: { cls: 'badge-parcela', barCls: 'progress-bar--warning', icon: ICON_SVG.clock, label: 'Atenção' },
+                ESTOURADO: { cls: 'badge-pendente', barCls: 'progress-bar--danger', icon: ICON_SVG.alert, label: 'Estourado' }
+            };
+            const st = statusMap[o.nivelAlerta] || statusMap.SAUDAVEL;
+            return `
+                <article class="budget-item">
+                    <div class="budget-item-top">
+                        <div>
+                            <strong>${escapeHtml(o.categoria)}</strong>
+                            <span class="income-meta tabular">${formatCurrency(o.gastoAtual)} de ${formatCurrency(o.limiteValor)} (${Number(o.percentualUso || 0).toFixed(0)}%)</span>
+                        </div>
+                        <div class="action-group">
+                            <span class="badge ${st.cls}">${st.icon}<span>${st.label}</span></span>
+                            <button type="button" class="btn btn-danger-ghost btn-sm" data-action="remover-orcamento" data-id="${o.id}" aria-label="Remover orçamento ${escapeHtml(o.categoria)}">Excluir</button>
+                        </div>
+                    </div>
+                    <div class="progress-wrap progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+                        <div class="progress-bar ${st.barCls}" style="width: ${pct}%;"></div>
+                    </div>
+                </article>
+            `;
+        }).join('');
+    } catch (err) {
+        console.error('Erro ao carregar orçamentos:', err);
+    }
+}
+
+async function carregarMetas() {
+    try {
+        const metas = await apiFetch('/planejador/metas');
+        const container = document.getElementById('listaMetasFinanceiras');
+        if (!Array.isArray(metas) || metas.length === 0) {
+            container.innerHTML = '<div class="empty-state-sm">Nenhuma meta financeira cadastrada ainda. Crie sua Reserva de Emergência ou próximo objetivo.</div>';
+            return;
+        }
+
+        container.innerHTML = metas.map(m => {
+            const pct = Math.min(100, Math.round(Number(m.percentualConcluido || 0)));
+            const prazoTxt = m.concluida
+                ? 'Meta atingida!'
+                : (m.mesesEstimadosRestantes !== null
+                    ? `Estimativa: ~${m.mesesEstimadosRestantes} ${m.mesesEstimadosRestantes === 1 ? 'mês' : 'meses'}`
+                    : 'Defina um aporte mensal para estimar prazo');
+            return `
+                <article class="goal-card rb-spotlight">
+                    <div class="goal-card-top">
+                        <div>
+                            <h4>${escapeHtml(m.titulo)}</h4>
+                            <span class="income-meta tabular">${formatCurrency(m.valorAtual)} de ${formatCurrency(m.valorAlvo)} (${Number(m.percentualConcluido || 0).toFixed(0)}%)</span>
+                        </div>
+                        <span class="badge ${m.concluida ? 'badge-paga' : 'badge-fixa'}">${m.concluida ? 'Concluída' : prazoTxt}</span>
+                    </div>
+                    <div class="progress-wrap progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
+                        <div class="progress-bar" style="width: ${pct}%;"></div>
+                    </div>
+                    <div class="goal-card-actions">
+                        ${!m.concluida ? `
+                            <div class="goal-aporte-group">
+                                <input type="number" step="0.01" min="0.01" placeholder="Aporte (R$)" data-aporte-input aria-label="Valor do aporte em ${escapeHtml(m.titulo)}">
+                                <button type="button" class="btn btn-pay btn-sm" data-action="aportar-meta" data-id="${m.id}">+ Aportar</button>
+                            </div>
+                        ` : '<span></span>'}
+                        <button type="button" class="btn btn-danger-ghost btn-sm" data-action="excluir-meta" data-id="${m.id}" data-titulo="${escapeHtml(m.titulo)}">Excluir</button>
+                    </div>
+                </article>
+            `;
+        }).join('');
+    } catch (err) {
+        console.error('Erro ao carregar metas:', err);
+    }
+}
+
+async function carregarProjecao() {
+    try {
+        const lista = await apiFetch(`/planejador/projecao?meses=${horizonteProjecao}`);
+        const tbody = document.getElementById('tbodyProjecao');
+        if (!Array.isArray(lista) || lista.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" class="empty-state">Sem dados suficientes para projeção.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = lista.map(p => {
+            const mesKey = (p.mes || '').toLowerCase();
+            const mesLabel = MESES_LABEL[mesKey] || p.mes;
+            const statusCls = p.status === 'POSITIVO' ? 'badge-paga' : (p.status === 'DEFICIT' ? 'badge-pendente' : 'badge-parcela');
+            return `
+                <tr>
+                    <td data-label="Competência"><strong>${escapeHtml(mesLabel)} / ${p.ano}</strong></td>
+                    <td data-label="Receita Prevista" class="text-right tabular">${formatCurrency(p.receitasPrevistas)}</td>
+                    <td data-label="Lançadas" class="text-right tabular">${formatCurrency(p.despesasLancadas)}</td>
+                    <td data-label="Prévias Fixas" class="text-right tabular">${formatCurrency(p.previasFixas)}</td>
+                    <td data-label="Saldo Projetado" class="text-right tabular ${Number(p.saldoProjetado) < 0 ? 'text-danger' : 'text-healthy'}"><strong>${formatCurrency(p.saldoProjetado)}</strong></td>
+                    <td data-label="Situação"><span class="badge ${statusCls}">${escapeHtml(p.status)}</span></td>
+                </tr>
+            `;
+        }).join('');
+    } catch (err) {
+        console.error('Erro ao carregar projeção:', err);
+    }
+}
+
+async function verificarStatusOpenFinance() {
+    try {
+        const st = await apiFetch('/openfinance/status');
+        const card = document.getElementById('cardOpenFinancePrivado');
+        if (!card) return;
+        if (st?.habilitado) {
+            card.classList.remove('hidden');
+            document.getElementById('openFinanceStatusTexto').textContent =
+                `Meu Pluggy autorizado (${st.totalItensConfigurados} conexão(ões) configurada(s) no servidor).`;
+            if (!pluggyInicializado) {
+                pluggyInicializado = true;
+                const hoje = new Date();
+                const trintaDias = new Date();
+                trintaDias.setDate(hoje.getDate() - 30);
+                const deEl = document.getElementById('pluggyDataDe');
+                const ateEl = document.getElementById('pluggyDataAte');
+                if (deEl && !deEl.value) deEl.value = trintaDias.toISOString().slice(0, 10);
+                if (ateEl && !ateEl.value) ateEl.value = hoje.toISOString().slice(0, 10);
+            }
+        } else {
+            card.classList.add('hidden');
+        }
+    } catch (_) {
+        document.getElementById('cardOpenFinancePrivado')?.classList.add('hidden');
+    }
+}
+
+function renderizarPreviewImportacao() {
+    const wrap = document.getElementById('previewImportacaoWrap');
+    const tbody = document.getElementById('tbodyPreviewImportacao');
+    if (!wrap || !tbody) return;
+
+    if (previewItensAtual.length === 0) {
+        wrap.classList.add('hidden');
+        tbody.innerHTML = '';
+        return;
+    }
+
+    wrap.classList.remove('hidden');
+    tbody.innerHTML = previewItensAtual.map((item, idx) => `
+        <tr data-idx="${idx}" class="${item.jaImportado ? 'row-previa' : ''}">
+            <td data-label="Importar">
+                <input type="checkbox" ${item.jaImportado ? 'disabled' : 'checked'} aria-label="Selecionar ${escapeHtml(item.descricao)}">
+            </td>
+            <td data-label="Data">${escapeHtml(isoToBrDate(item.data))}</td>
+            <td data-label="Descrição">
+                <div class="desc-cell">
+                    <strong>${escapeHtml(item.descricao)}</strong>
+                    ${item.jaImportado ? '<small class="text-muted">Já importado anteriormente (será ignorado)</small>' : ''}
+                </div>
+            </td>
+            <td data-label="Tipo">
+                <select data-field="tipo" ${item.jaImportado ? 'disabled' : ''}>
+                    <option value="DESPESA" ${item.tipo === 'DESPESA' ? 'selected' : ''}>Despesa</option>
+                    <option value="RECEITA" ${item.tipo === 'RECEITA' ? 'selected' : ''}>Receita</option>
+                </select>
+            </td>
+            <td data-label="Categoria">
+                <input type="text" data-field="categoria" list="listaCategorias" value="${escapeHtml(item.categoriaSugerida || 'Outros')}" ${item.jaImportado ? 'disabled' : ''}>
+            </td>
+            <td data-label="Valor" class="text-right tabular"><strong>${formatCurrency(item.valor)}</strong></td>
+        </tr>
+    `).join('');
+}

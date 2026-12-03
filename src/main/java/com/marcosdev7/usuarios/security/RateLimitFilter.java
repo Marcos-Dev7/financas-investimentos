@@ -17,6 +17,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final long WINDOW_MS = 60_000L; // Janela de 1 minuto
     private static final int MAX_AUTH_REQUESTS_PER_MINUTE = 15;
+    private static final int MAX_SENSITIVE_REQUESTS_PER_MINUTE = 20;
     private static final int MAX_API_REQUESTS_PER_MINUTE = 120;
     private static final int MAX_TRACKED_BUCKETS = 5_000;
 
@@ -41,9 +42,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String clientIp = extrairIpCliente(request);
         String path = request.getRequestURI();
         boolean isAuthWrite = path.startsWith("/auth/") && "POST".equalsIgnoreCase(request.getMethod());
+        boolean isSensitiveSync = path.startsWith("/openfinance/") || path.startsWith("/planejador/importar/");
 
-        String bucketKey = clientIp + (isAuthWrite ? ":AUTH" : ":API");
-        int limit = isAuthWrite ? MAX_AUTH_REQUESTS_PER_MINUTE : MAX_API_REQUESTS_PER_MINUTE;
+        String bucketKey = clientIp + (isAuthWrite ? ":AUTH" : (isSensitiveSync ? ":SENSITIVE" : ":API"));
+        int limit = isAuthWrite ? MAX_AUTH_REQUESTS_PER_MINUTE : (isSensitiveSync ? MAX_SENSITIVE_REQUESTS_PER_MINUTE : MAX_API_REQUESTS_PER_MINUTE);
 
         long now = System.currentTimeMillis();
         if (buckets.size() > MAX_TRACKED_BUCKETS) {

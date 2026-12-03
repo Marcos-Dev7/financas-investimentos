@@ -1949,3 +1949,80 @@
         width: 100%;
     }
 }
+
+/* Planejador Financeiro & Open Finance */
+.planner-hero-card {
+    margin-bottom: var(--space-4);
+}
+
+.planner-rule-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-4);
+    margin-bottom: var(--space-4);
+}
+
+.planner-inline-form,
+.planner-goal-form,
+.planner-upload-form,
+.planner-pluggy-controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: var(--space-3);
+    align-items: end;
+    margin-bottom: var(--space-4);
+}
+
+.budget-list,
+.goals-grid {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.goals-grid {
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+}
+
+.budget-item,
+.goal-card {
+    background-color: var(--bg-control);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: var(--space-4);
+}
+
+.budget-item-top,
+.goal-card-top,
+.goal-card-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    flex-wrap: wrap;
+}
+
+.goal-card-actions {
+    margin-top: var(--space-3);
+}
+
+.goal-aporte-group {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.goal-aporte-group input {
+    width: 120px;
+    min-height: 36px;
+    padding: 0.35rem 0.6rem;
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+}
+
+@media (max-width: 768px) {
+    .planner-rule-grid {
+        grid-template-columns: 1fr;
+    }
+}

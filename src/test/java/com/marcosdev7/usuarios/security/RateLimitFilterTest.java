@@ -63,4 +63,25 @@ class RateLimitFilterTest {
         filter.doFilter(reqSpoof, resSpoof, chain);
         assertThat(resSpoof.getStatus()).isEqualTo(429);
     }
+
+    @Test
+    @DisplayName("Deve aplicar limite mais restrito (20/min) em rotas sensíveis de Open Finance e importação")
+    void deveLimitarRotasOpenFinanceEImportacao() throws Exception {
+        RateLimitFilter filter = new RateLimitFilter();
+        FilterChain chain = mock(FilterChain.class);
+
+        for (int i = 1; i <= 20; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/openfinance/status");
+            req.setRemoteAddr("10.0.0.99");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertThat(res.getStatus()).isEqualTo(200);
+        }
+
+        MockHttpServletRequest reqExcedida = new MockHttpServletRequest("POST", "/planejador/importar/preview");
+        reqExcedida.setRemoteAddr("10.0.0.99");
+        MockHttpServletResponse resExcedida = new MockHttpServletResponse();
+        filter.doFilter(reqExcedida, resExcedida, chain);
+        assertThat(resExcedida.getStatus()).isEqualTo(429);
+    }
 }

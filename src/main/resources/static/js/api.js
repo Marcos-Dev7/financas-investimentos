@@ -7,8 +7,9 @@ export function registrarHandlerSessaoExpirada(callback) {
 }
 
 export async function apiFetch(path, options = {}) {
+    const isFormData = options.body instanceof FormData;
     const headers = {
-        'Content-Type': 'application/json',
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
         ...(options.headers || {})
     };
 

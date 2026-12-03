@@ -357,6 +357,10 @@
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
                             <span>Painel Financeiro</span>
                         </button>
+                        <button type="button" class="nav-link" id="navPlannerBtn">
+                            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+                            <span>Planejador</span>
+                        </button>
                         <button type="button" class="nav-link hidden" id="navFamiliaBtn">
                             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
                             <span>Família</span>
@@ -1078,6 +1082,197 @@
                     </div>
                 </div>
             </section>
+
+            <!-- TELA 4: PLANEJADOR FINANCEIRO & INTEGRAÇÕES -->
+            <section id="plannerView" class="container main-content hidden" aria-label="Planejador Financeiro">
+                <div class="panel-card planner-hero-card">
+                    <div class="panel-header-row">
+                        <div>
+                            <h2 class="panel-title">Planejador Financeiro</h2>
+                            <p class="panel-subtitle">Tetos por categoria, metas de reserva, projeção futura e importação de extratos</p>
+                        </div>
+                        <span class="badge badge-fixa" id="plannerPeriodoBadge">Competência</span>
+                    </div>
+
+                    <div class="account-tabs" id="plannerTabsList" role="tablist" aria-label="Áreas do Planejador">
+                        <button type="button" class="account-tab active" role="tab" aria-selected="true" data-planner-tab="orcamento">Orçamento &amp; Tetos</button>
+                        <button type="button" class="account-tab" role="tab" aria-selected="false" data-planner-tab="metas">Metas &amp; Projeção</button>
+                        <button type="button" class="account-tab" role="tab" aria-selected="false" data-planner-tab="importar">Importar &amp; Open Finance</button>
+                    </div>
+                </div>
+
+                <!-- Sub-aba 1: Orçamento & Regra 50/30/20 -->
+                <div class="planner-panel" data-planner-panel="orcamento">
+                    <div class="planner-rule-grid">
+                        <article class="kpi-card rb-spotlight">
+                            <span class="kpi-label">50% Essenciais (sugestão)</span>
+                            <div class="kpi-val tabular" id="regra50Valor">R$ 0,00</div>
+                        </article>
+                        <article class="kpi-card rb-spotlight">
+                            <span class="kpi-label">30% Estilo de vida (sugestão)</span>
+                            <div class="kpi-val tabular" id="regra30Valor">R$ 0,00</div>
+                        </article>
+                        <article class="kpi-card kpi-balance rb-spotlight">
+                            <span class="kpi-label">20% Reserva &amp; Metas (sugestão)</span>
+                            <div class="kpi-val text-healthy tabular" id="regra20Valor">R$ 0,00</div>
+                        </article>
+                    </div>
+
+                    <div class="panel-card">
+                        <div class="panel-header-row">
+                            <div>
+                                <h3 class="panel-title">Tetos de Gasto por Categoria</h3>
+                                <p class="panel-subtitle">Compare o gasto real + prévias fixas contra seu limite do mês</p>
+                            </div>
+                        </div>
+
+                        <form id="formOrcamentoCategoria" class="planner-inline-form">
+                            <div class="form-group">
+                                <label for="orcamentoCategoriaInput">Categoria *</label>
+                                <input type="text" id="orcamentoCategoriaInput" list="listaCategorias" required placeholder="Ex.: Alimentação, Moradia">
+                            </div>
+                            <div class="form-group">
+                                <label for="orcamentoLimiteInput">Limite mensal (R$) *</label>
+                                <input type="number" id="orcamentoLimiteInput" required min="1" step="0.01" placeholder="1200.00">
+                            </div>
+                            <button type="submit" class="btn btn-primary">Salvar Teto</button>
+                        </form>
+
+                        <div id="listaOrcamentos" class="budget-list"></div>
+                    </div>
+                </div>
+
+                <!-- Sub-aba 2: Metas & Projeção 6-12 meses -->
+                <div class="planner-panel hidden" data-planner-panel="metas">
+                    <div class="panel-card">
+                        <div class="panel-header-row">
+                            <div>
+                                <h3 class="panel-title">Metas &amp; Reserva de Emergência</h3>
+                                <p class="panel-subtitle">Acompanhe objetivos e calcule em quantos meses você chega lá</p>
+                            </div>
+                        </div>
+
+                        <form id="formNovaMeta" class="planner-goal-form">
+                            <div class="form-group">
+                                <label for="metaTituloInput">Nome da meta *</label>
+                                <input type="text" id="metaTituloInput" required minlength="2" maxlength="80" placeholder="Ex.: Reserva de Emergência">
+                            </div>
+                            <div class="form-group">
+                                <label for="metaValorAlvoInput">Valor alvo (R$) *</label>
+                                <input type="number" id="metaValorAlvoInput" required min="1" step="0.01" placeholder="15000.00">
+                            </div>
+                            <div class="form-group">
+                                <label for="metaValorAtualInput">Já guardado (R$)</label>
+                                <input type="number" id="metaValorAtualInput" min="0" step="0.01" value="0">
+                            </div>
+                            <div class="form-group">
+                                <label for="metaAporteMensalInput">Aporte mensal (R$)</label>
+                                <input type="number" id="metaAporteMensalInput" min="0" step="0.01" placeholder="500.00">
+                            </div>
+                            <button type="submit" class="btn btn-primary">Criar Meta</button>
+                        </form>
+
+                        <div id="listaMetasFinanceiras" class="goals-grid"></div>
+                    </div>
+
+                    <div class="panel-card">
+                        <div class="panel-header-row">
+                            <div>
+                                <h3 class="panel-title">Projeção de Fluxo de Caixa</h3>
+                                <p class="panel-subtitle">Cruzando receitas + despesas lançadas + parcelas + prévias fixas futuras</p>
+                            </div>
+                            <div class="filter-tabs" role="group" aria-label="Horizonte da projeção">
+                                <button type="button" class="filter-btn active" data-projecao-meses="6">6 meses</button>
+                                <button type="button" class="filter-btn" data-projecao-meses="12">12 meses</button>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>Competência</th>
+                                        <th class="text-right">Receita Prevista</th>
+                                        <th class="text-right">Lançadas</th>
+                                        <th class="text-right">Prévias Fixas</th>
+                                        <th class="text-right">Saldo Projetado</th>
+                                        <th>Situação</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbodyProjecao"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Sub-aba 3: Importar CSV/OFX & Meu Pluggy Privado -->
+                <div class="planner-panel hidden" data-planner-panel="importar">
+                    <div class="panel-card hidden" id="cardOpenFinancePrivado">
+                        <div class="panel-header-row">
+                            <div>
+                                <h3 class="panel-title">Open Finance — Meu Pluggy (Privado)</h3>
+                                <p class="panel-subtitle" id="openFinanceStatusTexto">Conectado via credenciais do servidor.</p>
+                            </div>
+                            <button type="button" class="btn btn-primary btn-sm" id="btnCarregarContasPluggy">Carregar Contas</button>
+                        </div>
+
+                        <div id="pluggySyncControls" class="planner-pluggy-controls hidden">
+                            <div class="form-group">
+                                <label for="selectContaPluggy">Conta / Cartão</label>
+                                <select id="selectContaPluggy"></select>
+                            </div>
+                            <div class="form-group">
+                                <label for="pluggyDataDe">De</label>
+                                <input type="date" id="pluggyDataDe">
+                            </div>
+                            <div class="form-group">
+                                <label for="pluggyDataAte">Até</label>
+                                <input type="date" id="pluggyDataAte">
+                            </div>
+                            <button type="button" class="btn btn-pay" id="btnBuscarTxPluggy">Buscar Transações</button>
+                        </div>
+                    </div>
+
+                    <div class="panel-card">
+                        <div class="panel-header-row">
+                            <div>
+                                <h3 class="panel-title">Importar Extrato Bancário / Fatura (CSV ou OFX)</h3>
+                                <p class="panel-subtitle">100% gratuito e seguro: revise, ajuste categorias e evite duplicidades antes de salvar</p>
+                            </div>
+                        </div>
+
+                        <form id="formImportarExtrato" class="planner-upload-form">
+                            <div class="form-group">
+                                <label for="arquivoExtratoInput">Arquivo .csv ou .ofx (máx. 1 MB)</label>
+                                <input type="file" id="arquivoExtratoInput" accept=".csv,.ofx,text/csv,application/x-ofx">
+                            </div>
+                            <button type="submit" class="btn btn-primary" id="btnAnalisarExtrato">Analisar Extrato</button>
+                        </form>
+
+                        <div id="previewImportacaoWrap" class="hidden" style="margin-top: 1.25rem;">
+                            <div class="panel-header-row" style="margin-bottom: 0.75rem;">
+                                <h4 class="sub-box-title" style="margin: 0;">Prévia para Conferência</h4>
+                                <button type="button" class="btn btn-pay" id="btnConfirmarImportacao">Importar Selecionados</button>
+                            </div>
+                            <div class="table-responsive">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Importar</th>
+                                            <th>Data</th>
+                                            <th>Descrição</th>
+                                            <th>Tipo</th>
+                                            <th>Categoria</th>
+                                            <th class="text-right">Valor</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tbodyPreviewImportacao"></tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
             </main>
 
             <!-- Rodapé Institucional Persistente -->
@@ -1099,6 +1294,10 @@
                 <button type="button" class="mobile-nav-item active" id="mobileNavDashboardBtn" data-mobile-nav="dashboard" aria-current="page">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
                     <span>Painel</span>
+                </button>
+                <button type="button" class="mobile-nav-item" id="mobileNavPlannerBtn" data-mobile-nav="planner">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+                    <span>Planejar</span>
                 </button>
                 <button type="button" class="mobile-nav-item hidden" id="mobileNavFamiliaBtn" data-mobile-nav="familia">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>

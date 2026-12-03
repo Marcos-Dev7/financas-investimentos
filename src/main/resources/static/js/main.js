@@ -45,6 +45,7 @@ import {
     inicializarEntradaHero,
     inicializarSpotlightCards
 } from './reactbits.js?v=4.0';
+import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=4.0';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -156,22 +157,26 @@ function navegarPara(aba, subAbaConta = null) {
     fecharSidebarMobile();
 
     const dashboardView = document.getElementById('dashboardView');
+    const plannerView = document.getElementById('plannerView');
     const familiaView = document.getElementById('familiaView');
     const accountView = document.getElementById('accountView');
     const navDashboardBtn = document.getElementById('navDashboardBtn');
+    const navPlannerBtn = document.getElementById('navPlannerBtn');
     const navFamiliaBtn = document.getElementById('navFamiliaBtn');
     const navAccountBtn = document.getElementById('navAccountBtn');
     const mobileNavDashboardBtn = document.getElementById('mobileNavDashboardBtn');
+    const mobileNavPlannerBtn = document.getElementById('mobileNavPlannerBtn');
     const mobileNavFamiliaBtn = document.getElementById('mobileNavFamiliaBtn');
     const mobileNavAccountBtn = document.getElementById('mobileNavAccountBtn');
     const monthSelectorBar = document.getElementById('monthSelectorBar');
     const topbarTitle = document.getElementById('topbarPageTitle');
 
     dashboardView.classList.add('hidden');
+    plannerView?.classList.add('hidden');
     familiaView?.classList.add('hidden');
     accountView.classList.add('hidden');
 
-    [navDashboardBtn, navFamiliaBtn, navAccountBtn, mobileNavDashboardBtn, mobileNavFamiliaBtn, mobileNavAccountBtn].forEach(btn => {
+    [navDashboardBtn, navPlannerBtn, navFamiliaBtn, navAccountBtn, mobileNavDashboardBtn, mobileNavPlannerBtn, mobileNavFamiliaBtn, mobileNavAccountBtn].forEach(btn => {
         if (!btn) return;
         btn.classList.remove('active');
         btn.removeAttribute('aria-current');
@@ -197,6 +202,17 @@ function navegarPara(aba, subAbaConta = null) {
         document.getElementById('statTotalDespesas').textContent = String(state.totalDespesasCount || state.despesas.length);
         document.getElementById('statTotalSaldos').textContent = String(state.saldos.length);
         carregarModuloFamilia();
+    } else if (aba === 'planner' && plannerView) {
+        alternarSubmenuConta(false);
+        ativarView(plannerView);
+        navPlannerBtn?.classList.add('active');
+        navPlannerBtn?.setAttribute('aria-current', 'page');
+        mobileNavPlannerBtn?.classList.add('active');
+        mobileNavPlannerBtn?.setAttribute('aria-current', 'page');
+        monthSelectorBar.classList.remove('hidden');
+        if (topbarTitle) topbarTitle.textContent = 'Planejador Financeiro';
+        document.title = 'Planejador Financeiro | FinancialFamily';
+        carregarPlanejador();
     } else if (aba === 'familia' && navFamiliaBtn && !navFamiliaBtn.classList.contains('hidden')) {
         alternarSubmenuConta(false);
         ativarView(familiaView);
@@ -985,6 +1001,8 @@ async function atualizarTudo() {
     if (state.abaAtiva === 'account') {
         document.getElementById('statTotalDespesas').textContent = String(state.totalDespesasCount || state.despesas.length);
         document.getElementById('statTotalSaldos').textContent = String(state.saldos.length);
+    } else if (state.abaAtiva === 'planner') {
+        await carregarPlanejador();
     }
 }
 
@@ -1343,6 +1361,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Navegação Desktop & Mobile Bottom Bar
     document.getElementById('brandHomeLink')?.addEventListener('click', () => navegarPara('dashboard'));
     document.getElementById('navDashboardBtn')?.addEventListener('click', () => navegarPara('dashboard'));
+    document.getElementById('navPlannerBtn')?.addEventListener('click', () => navegarPara('planner'));
     document.getElementById('navFamiliaBtn')?.addEventListener('click', () => navegarPara('familia'));
     document.getElementById('navAccountBtn')?.addEventListener('click', () => {
         if (state.abaAtiva === 'account') {
@@ -1357,8 +1376,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         navegarPara('account', btn.dataset.accountTab);
     });
     document.getElementById('mobileNavDashboardBtn')?.addEventListener('click', () => navegarPara('dashboard'));
+    document.getElementById('mobileNavPlannerBtn')?.addEventListener('click', () => navegarPara('planner'));
     document.getElementById('mobileNavFamiliaBtn')?.addEventListener('click', () => navegarPara('familia'));
     document.getElementById('mobileNavAccountBtn')?.addEventListener('click', () => navegarPara('account'));
+    inicializarPlanejador(() => atualizarTudo());
     document.getElementById('mobileBtnNovaDespesa')?.addEventListener('click', () => {
         document.getElementById('btnNovaDespesa')?.click();
     });

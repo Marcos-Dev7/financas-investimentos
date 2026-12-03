@@ -1,0 +1,113 @@
+package com.marcosdev7.planejador.service;
+
+import com.marcosdev7.financas.domain.Despesa;
+import com.marcosdev7.financas.domain.Saldo;
+import com.marcosdev7.financas.repository.DespesaRepository;
+import com.marcosdev7.financas.repository.SaldoRepository;
+import com.marcosdev7.planejador.dto.*;
+import com.marcosdev7.planejador.repository.TransacaoImportadaRepository;
+import com.marcosdev7.usuarios.domain.Usuario;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class ExtratoImportadorServiceTest {
+
+    @Mock
+    private TransacaoImportadaRepository transacaoImportadaRepository;
+    @Mock
+    private DespesaRepository despesaRepository;
+    @Mock
+    private SaldoRepository saldoRepository;
+
+    @InjectMocks
+    private ExtratoImportadorService service;
+
+    private final Usuario usuario = new Usuario(1L, "Marcos", "marcos@email.com", "hash");
+
+    @BeforeEach
+    void setUp() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(usuario, null, usuario.getAuthorities())
+        );
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    @DisplayName("Deve parsear CSV brasileiro, categorizar automaticamente e neutralizar fórmula CSV Injection")
+    void deveParsearCsvESanitizarFormula() {
+        String csv = "Data;Descrição;Valor\n"
+                + "02/12/2026;=CMD('calc') UBER *TRIP;-29,90\n"
+                + "02/12/2026;SALARIO EMPRESA;5.000,00\n";
+        MockMultipartFile file = new MockMultipartFile("file", "extrato.csv", "text/csv", csv.getBytes(StandardCharsets.UTF_8));
+        when(transacaoImportadaRepository.findExistingExternalIds(eq(1L), eq("CSV"), anyList())).thenReturn(Set.of());
+
+        List<ItemImportadoPreviewDTO> preview = service.gerarPreviewArquivo(file);
+
+        assertThat(preview).hasSize(2);
+        assertThat(preview.get(0).descricao()).doesNotStartWith("=");
+        assertThat(preview.get(0).tipo()).isEqualTo("DESPESA");
+        assertThat(preview.get(0).categoriaSugerida()).isEqualTo("Transporte");
+        assertThat(preview.get(0).valor()).isEqualByComparingTo("29.90");
+        assertThat(preview.get(1).tipo()).isEqualTo("RECEITA");
+        assertThat(preview.get(1).valor()).isEqualByComparingTo("5000.00");
+    }
+
+    @Test
+    @DisplayName("Anti-XXE: deve rejeitar arquivo OFX com declaração DOCTYPE ou ENTITY")
+    void deveRejeitarOfxComDoctypeOuEntity() {
+        String ofxMalicioso = "<?xml version=\"1.0\"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><OFX></OFX>";
+        MockMultipartFile file = new MockMultipartFile("file", "extrato.ofx", "application/x-ofx", ofxMalicioso.getBytes(StandardCharsets.UTF_8));
+
+        assertThatThrownBy(() -> service.gerarPreviewArquivo(file))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("declarações XML não permitidas");
+    }
+
+    @Test
+    @DisplayName("Deve ignorar itens já importados anteriormente mantendo idempotência")
+    void deveDeduplicarNaConfirmacaoDeImportacao() {
+        when(transacaoImportadaRepository.findExistingExternalIds(eq(1L), eq("OFX"), anyList()))
+                .thenReturn(Set.of("TX-EXISTENTE"));
+        when(despesaRepository.save(any(Despesa.class))).thenAnswer(inv -> {
+            Despesa d = inv.getArgument(0);
+            return new Despesa(50L, d.getDescricao(), d.getMes(), d.getDataVencimento(), false, false, d.getValor(), d.getCategoria());
+        });
+
+        ConfirmarImportacaoRequestDTO req = new ConfirmarImportacaoRequestDTO("OFX", List.of(
+                new ConfirmarImportacaoItemDTO("TX-EXISTENTE", "Uber", new BigDecimal("25.00"), "DESPESA", LocalDate.of(2026, 12, 1), "Transporte", false),
+                new ConfirmarImportacaoItemDTO("TX-NOVA", "iFood", new BigDecimal("49.90"), "DESPESA", LocalDate.of(2026, 12, 2), "Alimentação", false)
+        ));
+
+        ResultadoImportacaoDTO resp = service.confirmarImportacao(req);
+
+        assertThat(resp.importados()).isEqualTo(1);
+        assertThat(resp.duplicadosIgnorados()).isEqualTo(1);
+        verify(despesaRepository, times(1)).save(any(Despesa.class));
+        verify(saldoRepository, never()).save(any(Saldo.class));
+    }
+}
