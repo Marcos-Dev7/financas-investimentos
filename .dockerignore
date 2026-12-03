@@ -11,7 +11,7 @@ build/
 !.env.example
 *.log
 backups/
-*.sql
+/*.sql
 *.sql.gz
 *.dump
 .DS_Store

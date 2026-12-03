@@ -18,13 +18,23 @@ public interface DespesaRepository extends JpaRepository<Despesa, Long> {
 
     Page<Despesa> findByUsuarioId(Long usuarioId, Pageable pageable);
 
+    Page<Despesa> findByUsuarioIdAndMes(Long usuarioId, Mes mes, Pageable pageable);
+
+    Page<Despesa> findByUsuarioIdAndAno(Long usuarioId, Integer ano, Pageable pageable);
+
+    Page<Despesa> findByUsuarioIdAndMesAndAno(Long usuarioId, Mes mes, Integer ano, Pageable pageable);
+
     Optional<Despesa> findByIdAndUsuarioId(Long id, Long usuarioId);
 
     List<Despesa> findByMesAndUsuarioId(Mes mes, Long usuarioId);
 
+    List<Despesa> findByMesAndAnoAndUsuarioId(Mes mes, Integer ano, Long usuarioId);
+
     List<Despesa> findByUsuarioIdInOrderByDataVencimentoAsc(Collection<Long> usuarioIds);
 
     List<Despesa> findByMesAndUsuarioIdIn(Mes mes, Collection<Long> usuarioIds);
+
+    List<Despesa> findByMesAndAnoAndUsuarioIdIn(Mes mes, Integer ano, Collection<Long> usuarioIds);
 
     @Query("SELECT SUM(d.valor) FROM Despesa d WHERE d.mes = :mes")
     BigDecimal somarTotalPorMes(@Param("mes") Mes mes);
@@ -32,5 +42,12 @@ public interface DespesaRepository extends JpaRepository<Despesa, Long> {
     @Query("SELECT SUM(d.valor) FROM Despesa d WHERE d.mes = :mes AND d.usuario.id = :usuarioId")
     BigDecimal somarTotalPorMesEUsuario(@Param("mes") Mes mes, @Param("usuarioId") Long usuarioId);
 
+    @Query("SELECT SUM(d.valor) FROM Despesa d WHERE d.mes = :mes AND d.ano = :ano AND d.usuario.id = :usuarioId")
+    BigDecimal somarTotalPorMesEAnoEUsuario(@Param("mes") Mes mes, @Param("ano") Integer ano, @Param("usuarioId") Long usuarioId);
+
     List<Despesa> findByIsFixaTrueAndMes(Mes mes);
+
+    List<Despesa> findByIsFixaTrueAndMesAndAno(Mes mes, Integer ano);
+
+    void deleteByUsuarioIdAndGrupoParcelamento(Long usuarioId, String grupoParcelamento);
 }

@@ -17,5 +17,9 @@ public interface SaldoRepository extends JpaRepository<Saldo, Long> {
 
     List<Saldo> findByMesAndUsuarioId(Mes mes, Long usuarioId);
 
+    List<Saldo> findByMesAndAnoAndUsuarioId(Mes mes, Integer ano, Long usuarioId);
+
     List<Saldo> findByMesAndUsuarioIdIn(Mes mes, Collection<Long> usuarioIds);
+
+    List<Saldo> findByMesAndAnoAndUsuarioIdIn(Mes mes, Integer ano, Collection<Long> usuarioIds);
 }

@@ -524,6 +524,19 @@
     border-color: var(--status-info-border);
 }
 
+.badge-parcela {
+    background-color: var(--status-warning-bg);
+    color: var(--status-warning-fg);
+    border-color: var(--status-warning-border);
+}
+
+.form-hint {
+    display: block;
+    margin-top: 0.35rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
 .badge-cat,
 .badge-neutral {
     background-color: var(--bg-control);

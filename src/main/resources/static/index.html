@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=3.8">
-    <link rel="stylesheet" href="/css/layout.css?v=3.8">
-    <link rel="stylesheet" href="/css/components.css?v=3.8">
-    <link rel="stylesheet" href="/css/reactbits.css?v=3.8">
+    <link rel="stylesheet" href="/css/tokens.css?v=4.0">
+    <link rel="stylesheet" href="/css/layout.css?v=4.0">
+    <link rel="stylesheet" href="/css/components.css?v=4.0">
+    <link rel="stylesheet" href="/css/reactbits.css?v=4.0">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -438,6 +438,8 @@
                                 <option value="novembro">Novembro</option>
                                 <option value="dezembro">Dezembro</option>
                             </select>
+                            <label for="selectAnoGlobal" class="sr-only">Selecionar ano de competência</label>
+                            <select id="selectAnoGlobal" class="select-mes select-ano"></select>
                             <button type="button" id="btnNextMes" class="btn-icon" aria-label="Próximo mês" title="Próximo mês">&#8594;</button>
                         </div>
 
@@ -1163,6 +1165,13 @@
                     </div>
 
                     <div class="form-group">
+                        <label for="despesaAno">Ano *</label>
+                        <input type="number" id="despesaAno" required min="2000" max="2100">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group">
                         <label for="despesaCategoria">Categoria</label>
                         <input type="text" id="despesaCategoria" list="listaCategorias" placeholder="Ex.: Moradia, Alimentação">
                         <datalist id="listaCategorias">
@@ -1175,6 +1184,12 @@
                             <option value="Assinaturas"></option>
                             <option value="Outros"></option>
                         </datalist>
+                    </div>
+
+                    <div class="form-group" id="grupoParcelamentoWrap">
+                        <label for="despesaTotalParcelas">Parcelas (1 = única)</label>
+                        <input type="number" id="despesaTotalParcelas" min="1" max="120" value="1">
+                        <small class="form-hint" id="despesaParcelasHint">Lançamento único no mês selecionado</small>
                     </div>
                 </div>
 
@@ -1308,6 +1323,6 @@
 
     <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=3.9"></script>
+    <script type="module" src="/js/main.js?v=4.0"></script>
 </body>
 </html>

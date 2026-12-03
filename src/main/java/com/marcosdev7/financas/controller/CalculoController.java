@@ -10,6 +10,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -22,7 +23,12 @@ public class CalculoController {
     @Operation(summary = "Calcula a sobra livre do mês",
             description = "Realiza a soma de todas as entradas e subtrai apenas as despesas que já foram marcadas como PAGAS.")
     @GetMapping("/sobra/{mes}")
-    public ResponseEntity<SobraMesResponseDTO> listarSobraLivre(@PathVariable Mes mes){
-        return ResponseEntity.ok(calculosService.calculaSobraLivreMes(mes));
+    public ResponseEntity<SobraMesResponseDTO> listarSobraLivre(
+            @PathVariable Mes mes,
+            @RequestParam(required = false) Integer ano) {
+        if (ano == null) {
+            return ResponseEntity.ok(calculosService.calculaSobraLivreMes(mes));
+        }
+        return ResponseEntity.ok(calculosService.calculaSobraLivreMes(mes, ano));
     }
 }

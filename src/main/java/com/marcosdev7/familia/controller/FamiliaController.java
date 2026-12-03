@@ -68,16 +68,24 @@ public class FamiliaController {
             description = "Retorna as despesas compartilhadas de membros ativos da família, identificando o responsável.")
     @GetMapping("/despesas")
     public ResponseEntity<List<DespesaFamiliaResponseDTO>> listarDespesasFamilia(
-            @RequestParam(required = false) Mes mes) {
-        return ResponseEntity.ok(familiaService.listarDespesasFamilia(mes));
+            @RequestParam(required = false) Mes mes,
+            @RequestParam(required = false) Integer ano) {
+        if (ano == null) {
+            return ResponseEntity.ok(familiaService.listarDespesasFamilia(mes));
+        }
+        return ResponseEntity.ok(familiaService.listarDespesasFamilia(mes, ano));
     }
 
     @Operation(summary = "Lista a prévia de despesas fixas familiares para o próximo mês",
             description = "Retorna despesas fixas compartilhadas do mês atual aguardando virada do dia 1º no próximo mês.")
     @GetMapping("/despesas/previas")
     public ResponseEntity<List<DespesaFamiliaResponseDTO>> listarPreviasFamilia(
-            @RequestParam Mes mes) {
-        return ResponseEntity.ok(familiaService.listarPreviasFamilia(mes));
+            @RequestParam Mes mes,
+            @RequestParam(required = false) Integer ano) {
+        if (ano == null) {
+            return ResponseEntity.ok(familiaService.listarPreviasFamilia(mes));
+        }
+        return ResponseEntity.ok(familiaService.listarPreviasFamilia(mes, ano));
     }
 
     @Operation(summary = "Gestor dá baixa (paga) em uma despesa compartilhada da família",
@@ -97,7 +105,12 @@ public class FamiliaController {
     @Operation(summary = "Calcula o resumo financeiro consolidado da família no mês",
             description = "Soma as rendas de quem ativou o compartilhamento e subtrai as despesas familiares pagas.")
     @GetMapping("/resumo/{mes}")
-    public ResponseEntity<ResumoFamiliaResponseDTO> calcularResumoFamilia(@PathVariable Mes mes) {
-        return ResponseEntity.ok(familiaService.calcularResumoFamilia(mes));
+    public ResponseEntity<ResumoFamiliaResponseDTO> calcularResumoFamilia(
+            @PathVariable Mes mes,
+            @RequestParam(required = false) Integer ano) {
+        if (ano == null) {
+            return ResponseEntity.ok(familiaService.calcularResumoFamilia(mes));
+        }
+        return ResponseEntity.ok(familiaService.calcularResumoFamilia(mes, ano));
     }
 }

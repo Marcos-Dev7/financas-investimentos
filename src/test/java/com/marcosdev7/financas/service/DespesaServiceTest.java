@@ -413,4 +413,58 @@ class DespesaServiceTest {
         // Mês passado não deve gerar prévia
         assertThat(despesaService.listarPreviasMes(mesPassado)).isEmpty();
     }
+
+    @Test
+    @DisplayName("Deve gerar parcelas mensais sequenciais cruzando virada de ano quando totalParcelas > 1")
+    void deveCadastrarDespesaParceladaCruzandoAno() {
+        DespesaRequestDTO req = new DespesaRequestDTO(
+                "Notebook",
+                new BigDecimal("500.00"),
+                Mes.NOVEMBRO,
+                LocalDate.of(2026, 11, 15),
+                false,
+                "Outros",
+                2026,
+                4
+        );
+
+        when(despesaRepository.saveAll(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        DespesaResponseDTO primeira = despesaService.cadastrarDespesas(req);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Despesa>> captor = ArgumentCaptor.forClass(List.class);
+        verify(despesaRepository).saveAll(captor.capture());
+
+        List<Despesa> geradas = captor.getValue();
+        assertThat(geradas).hasSize(4);
+        assertThat(geradas).extracting(Despesa::getMes)
+                .containsExactly(Mes.NOVEMBRO, Mes.DEZEMBRO, Mes.JANEIRO, Mes.FEVEREIRO);
+        assertThat(geradas).extracting(Despesa::getAno)
+                .containsExactly(2026, 2026, 2027, 2027);
+        assertThat(geradas).extracting(Despesa::getParcelaAtual)
+                .containsExactly(1, 2, 3, 4);
+        assertThat(geradas.getFirst().getGrupoParcelamento()).isNotBlank();
+        assertThat(primeira.parcelaAtual()).isEqualTo(1);
+        assertThat(primeira.totalParcelas()).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("Deve recusar cadastrar despesa fixa e parcelada ao mesmo tempo")
+    void deveRecusarDespesaFixaEParcelada() {
+        DespesaRequestDTO req = new DespesaRequestDTO(
+                "Invalido",
+                new BigDecimal("100.00"),
+                Mes.DEZEMBRO,
+                LocalDate.of(2026, 12, 10),
+                true,
+                "Outros",
+                2026,
+                3
+        );
+
+        assertThatThrownBy(() -> despesaService.cadastrarDespesas(req))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Despesa fixa não pode ser parcelada");
+    }
 }

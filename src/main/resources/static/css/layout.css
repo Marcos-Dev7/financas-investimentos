@@ -674,6 +674,11 @@
     cursor: pointer;
 }
 
+.select-ano {
+    border-left: 1px solid var(--border-subtle);
+    padding: 0 0.55rem;
+}
+
 .main-content {
     flex: 1;
     padding-top: var(--space-6);

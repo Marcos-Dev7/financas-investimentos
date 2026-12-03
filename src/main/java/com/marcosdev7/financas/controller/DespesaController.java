@@ -25,18 +25,29 @@ public class DespesaController {
 
     private final DespesaService despesaService;
 
-    @Operation(summary = "Lista todas as despesas",
-            description = "Retorna uma lista completa de todas as despesas cadastradas no sistema.")
+    @Operation(summary = "Lista despesas do usuário",
+            description = "Retorna as despesas paginadas, permitindo filtrar por mês e ano.")
     @GetMapping
-    public ResponseEntity<Page<DespesaResponseDTO>> listarDespesas(@ParameterObject @PageableDefault(size = 10, sort = "dataVencimento") Pageable paginacao){
-        return ResponseEntity.ok(despesaService.listarDespesas(paginacao));
+    public ResponseEntity<Page<DespesaResponseDTO>> listarDespesas(
+            @ParameterObject @PageableDefault(size = 10, sort = "dataVencimento") Pageable paginacao,
+            @RequestParam(required = false) Mes mes,
+            @RequestParam(required = false) Integer ano){
+        if (mes == null && ano == null) {
+            return ResponseEntity.ok(despesaService.listarDespesas(paginacao));
+        }
+        return ResponseEntity.ok(despesaService.listarDespesas(paginacao, mes, ano));
     }
 
     @Operation(summary = "Prévia de despesas fixas para o próximo mês",
             description = "Retorna despesas fixas do mês atual que aguardam a virada automática do dia 1º para serem consolidadas no mês seguinte.")
     @GetMapping("/previas")
-    public ResponseEntity<List<DespesaResponseDTO>> listarPreviasMes(@RequestParam Mes mes) {
-        return ResponseEntity.ok(despesaService.listarPreviasMes(mes));
+    public ResponseEntity<List<DespesaResponseDTO>> listarPreviasMes(
+            @RequestParam Mes mes,
+            @RequestParam(required = false) Integer ano) {
+        if (ano == null) {
+            return ResponseEntity.ok(despesaService.listarPreviasMes(mes));
+        }
+        return ResponseEntity.ok(despesaService.listarPreviasMes(mes, ano));
     }
 
     @Operation(summary = "Cadastra uma nova despesa",
@@ -69,10 +80,16 @@ public class DespesaController {
     }
 
     @Operation(summary = "Remove uma despesa",
-            description = "Exclui permanentemente o registro da despesa do banco de dados.")
+            description = "Exclui permanentemente o registro da despesa (ou toda a série parcelada quando apagarGrupo=true).")
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> ApagarDespesas(@PathVariable Long id){
-        despesaService.deletarDespesas(id);
+    public ResponseEntity<Void> ApagarDespesas(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "false") boolean apagarGrupo){
+        if (!apagarGrupo) {
+            despesaService.deletarDespesas(id);
+        } else {
+            despesaService.deletarDespesas(id, true);
+        }
         return ResponseEntity.noContent().build();
     }
 }

@@ -40,6 +40,16 @@ public class SaldoService {
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
+    public BigDecimal somarTotalEntradas(Mes mes, Integer ano) {
+        if (ano == null) {
+            return somarTotalEntradas(mes);
+        }
+        Usuario usuario = exigirUsuarioAutenticado();
+        return saldoRepository.findByMesAndAnoAndUsuarioId(mes, ano, usuario.getId()).stream()
+                .map(Saldo::getValor)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
     public List<SaldoResponseDTO> listarSaldos() {
         Usuario usuario = exigirUsuarioAutenticado();
         var saldos = saldoRepository.findByUsuarioId(usuario.getId());

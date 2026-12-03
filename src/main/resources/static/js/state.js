@@ -72,6 +72,7 @@ export const state = {
     subAbaConta: 'conta',
     pendingVerifyEmail: '',
     mesAtual: MESES[new Date().getMonth()],
+    anoAtual: new Date().getFullYear(),
     filtroDespesa: 'mes',
     buscaDespesa: '',
     apenasSaldosMes: true,

@@ -16,7 +16,11 @@ public record DespesaResponseDTO(Long id,
                                  String categoria,
                                  Boolean isPaga,
                                  Boolean isPrevia,
-                                 Mes mesOrigem) {
+                                 Mes mesOrigem,
+                                 Integer ano,
+                                 Integer parcelaAtual,
+                                 Integer totalParcelas,
+                                 String grupoParcelamento) {
 
     public DespesaResponseDTO(Long id,
                               String descricao,
@@ -26,7 +30,7 @@ public record DespesaResponseDTO(Long id,
                               Boolean isFixa,
                               String categoria,
                               Boolean isPaga) {
-        this(id, descricao, valor, mes, dataVencimento, isFixa, categoria, isPaga, false, null);
+        this(id, descricao, valor, mes, dataVencimento, isFixa, categoria, isPaga, false, null, null, null, null, null);
     }
 
     public DespesaResponseDTO(Long id,
@@ -38,6 +42,19 @@ public record DespesaResponseDTO(Long id,
                               String categoria,
                               Boolean isPaga,
                               Boolean isPrevia) {
-        this(id, descricao, valor, mes, dataVencimento, isFixa, categoria, isPaga, isPrevia, null);
+        this(id, descricao, valor, mes, dataVencimento, isFixa, categoria, isPaga, isPrevia, null, null, null, null, null);
+    }
+
+    public DespesaResponseDTO(Long id,
+                              String descricao,
+                              BigDecimal valor,
+                              Mes mes,
+                              LocalDate dataVencimento,
+                              Boolean isFixa,
+                              String categoria,
+                              Boolean isPaga,
+                              Boolean isPrevia,
+                              Mes mesOrigem) {
+        this(id, descricao, valor, mes, dataVencimento, isFixa, categoria, isPaga, isPrevia, mesOrigem, null, null, null, null);
     }
 }

@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=3.9';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=3.9';
+} from './state.js?v=4.0';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=4.0';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -37,14 +37,14 @@ import {
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js?v=3.9';
+} from './ui.js?v=4.0';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js?v=3.9';
+} from './reactbits.js?v=4.0';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -446,7 +446,7 @@ function renderizarResumo(resumo) {
 
 async function carregarResumoMes() {
     try {
-        const resumo = await apiFetch(`/calculos/sobra/${state.mesAtual}`);
+        const resumo = await apiFetch(`/calculos/sobra/${state.mesAtual}?ano=${state.anoAtual}`);
         renderizarResumo(resumo);
     } catch (err) {
         console.error('Erro ao carregar resumo:', err);
@@ -456,8 +456,8 @@ async function carregarResumoMes() {
 async function carregarDespesas() {
     try {
         const [pageData, previasData] = await Promise.all([
-            apiFetch(`/despesas?page=${state.page}&size=${state.size}&sort=dataVencimento,asc`),
-            apiFetch(`/despesas/previas?mes=${state.mesAtual}`).catch(() => [])
+            apiFetch(`/despesas?mes=${state.mesAtual}&ano=${state.anoAtual}&page=${state.page}&size=${state.size}&sort=dataVencimento,asc`),
+            apiFetch(`/despesas/previas?mes=${state.mesAtual}&ano=${state.anoAtual}`).catch(() => [])
         ]);
         state.despesas = pageData?.content || [];
         state.despesasPrevias = Array.isArray(previasData) ? previasData : [];
@@ -465,13 +465,13 @@ async function carregarDespesas() {
         state.totalDespesasCount = pageData?.totalElements ?? state.despesas.length;
         renderizarDespesas();
         const despesasMes = [
-            ...state.despesas.filter(d => (d.mes || '').toLowerCase() === state.mesAtual),
+            ...state.despesas.filter(d => (d.mes || '').toLowerCase() === state.mesAtual && (!d.ano || Number(d.ano) === Number(state.anoAtual))),
             ...state.despesasPrevias
         ];
         renderizarBarrasCategorias(
             document.getElementById('categoryBreakdown'),
             despesasMes,
-            `Nenhuma despesa em <strong>${MESES_LABEL[state.mesAtual]}</strong> para exibir por categoria.`
+            `Nenhuma despesa em <strong>${MESES_LABEL[state.mesAtual]} / ${state.anoAtual}</strong> para exibir por categoria.`
         );
     } catch (err) {
         state.despesasPrevias = [];
@@ -496,7 +496,7 @@ function renderizarDespesas() {
                 btnBannerOrigem.dataset.mes = primeiraOrigem;
                 btnBannerOrigem.textContent = `Gerenciar em ${MESES_LABEL[primeiraOrigem] || 'origem'}`;
             }
-            txtBannerPrevia.innerHTML = `<strong>${state.despesasPrevias.length} ${state.despesasPrevias.length === 1 ? 'despesa fixa prevista' : 'despesas fixas previstas'} (${formatCurrency(totalPrevia)})</strong> aguardando a confirmação automática da virada do mês (dia 1º). Já incluídas no cálculo previsto de ${MESES_LABEL[state.mesAtual]}.`;
+            txtBannerPrevia.innerHTML = `<strong>${state.despesasPrevias.length} ${state.despesasPrevias.length === 1 ? 'despesa fixa prevista' : 'despesas fixas previstas'} (${formatCurrency(totalPrevia)})</strong> aguardando a confirmação automática da virada do mês (dia 1º). Já incluídas no cálculo previsto de ${MESES_LABEL[state.mesAtual]} / ${state.anoAtual}.`;
             bannerPrevia.classList.remove('hidden');
         } else {
             bannerPrevia.classList.add('hidden');
@@ -510,9 +510,10 @@ function renderizarDespesas() {
     const filtradas = baseCombinada.filter(d => {
         const isPrevia = Boolean(d.isPrevia);
         const mesItem = (d.mes || '').toLowerCase();
-        if (state.filtroDespesa === 'mes' && mesItem !== state.mesAtual) return false;
-        if (state.filtroDespesa === 'pendentes' && (mesItem !== state.mesAtual || d.isPaga)) return false;
-        if (state.filtroDespesa === 'pagas' && (isPrevia || mesItem !== state.mesAtual || !d.isPaga)) return false;
+        const anoOk = !d.ano || Number(d.ano) === Number(state.anoAtual);
+        if (state.filtroDespesa === 'mes' && (mesItem !== state.mesAtual || !anoOk)) return false;
+        if (state.filtroDespesa === 'pendentes' && (mesItem !== state.mesAtual || !anoOk || d.isPaga)) return false;
+        if (state.filtroDespesa === 'pagas' && (isPrevia || mesItem !== state.mesAtual || !anoOk || !d.isPaga)) return false;
 
         if (termo) {
             const desc = (d.descricao || '').toLowerCase();
@@ -526,7 +527,7 @@ function renderizarDespesas() {
         tbody.innerHTML = `
             <tr>
                 <td colspan="7" class="empty-state">
-                    Nenhuma despesa encontrada em <strong>${MESES_LABEL[state.mesAtual]}</strong> com os filtros atuais.
+                    Nenhuma despesa encontrada em <strong>${MESES_LABEL[state.mesAtual]} / ${state.anoAtual}</strong> com os filtros atuais.
                 </td>
             </tr>
         `;
@@ -535,18 +536,24 @@ function renderizarDespesas() {
             const isPrevia = Boolean(d.isPrevia);
             const origemKey = (d.mesOrigem || MESES[new Date().getMonth()]).toLowerCase();
             const origemLabel = MESES_LABEL[origemKey] || origemKey;
+            const anoItem = d.ano || state.anoAtual;
+            const tipoBadge = d.isFixa
+                ? '<span class="badge badge-fixa">Fixa</span>'
+                : (d.totalParcelas > 1
+                    ? `<span class="badge badge-parcela">Parcela ${d.parcelaAtual}/${d.totalParcelas}</span>`
+                    : '<span class="income-meta">Variável</span>');
             return `
             <tr class="${isPrevia ? 'row-previa' : ''}">
                 <td data-label="Status">${isPrevia ? renderizarBadgePrevia() : renderizarBadgePagamento(d.isPaga)}</td>
                 <td data-label="Descrição">
                     <div class="desc-cell">
                         <strong>${escapeHtml(d.descricao)}</strong>
-                        <small>${MESES_LABEL[(d.mes || '').toLowerCase()] || d.mes}${isPrevia ? ` &bull; Prévia de ${escapeHtml(origemLabel)} (aguardando dia 1º)` : ''}</small>
+                        <small>${MESES_LABEL[(d.mes || '').toLowerCase()] || d.mes} / ${anoItem}${isPrevia ? ` &bull; Prévia de ${escapeHtml(origemLabel)} (aguardando dia 1º)` : ''}</small>
                     </div>
                 </td>
                 <td data-label="Categoria"><span class="badge badge-cat">${escapeHtml(d.categoria || 'Outros')}</span></td>
                 <td data-label="Vencimento">${escapeHtml(d.dataVencimento || '-')}</td>
-                <td data-label="Tipo">${d.isFixa ? '<span class="badge badge-fixa">Fixa</span>' : '<span class="income-meta">Variável</span>'}</td>
+                <td data-label="Tipo">${tipoBadge}</td>
                 <td data-label="Valor" class="text-right"><strong>${formatCurrency(d.valor)}</strong></td>
                 <td data-label="Ações" class="text-right">
                     ${isPrevia
@@ -583,12 +590,15 @@ async function carregarSaldos() {
 
 function renderizarSaldos() {
     const container = document.getElementById('listaSaldos');
-    const filtrados = state.saldos.filter(s => !state.apenasSaldosMes || (s.mes || '').toLowerCase() === state.mesAtual);
+    const filtrados = state.saldos.filter(s =>
+        !state.apenasSaldosMes ||
+        ((s.mes || '').toLowerCase() === state.mesAtual && Number(s.ano) === Number(state.anoAtual))
+    );
 
     if (filtrados.length === 0) {
         container.innerHTML = `
             <div class="empty-state">
-                Nenhuma receita cadastrada para <strong>${MESES_LABEL[state.mesAtual]}</strong>.<br>
+                Nenhuma receita cadastrada para <strong>${MESES_LABEL[state.mesAtual]} / ${state.anoAtual}</strong>.<br>
                 Clique em <strong>+ Nova Receita</strong> para registrar sua renda.
             </div>
         `;
@@ -770,7 +780,7 @@ async function carregarModuloFamilia() {
 
 async function carregarResumoFamiliaMes() {
     try {
-        const resumo = await apiFetch(`/familia/resumo/${state.mesAtual}`);
+        const resumo = await apiFetch(`/familia/resumo/${state.mesAtual}?ano=${state.anoAtual}`);
         if (!resumo) return;
 
         const receita = Number(resumo.receitaTotalFamiliar || 0);
@@ -811,8 +821,8 @@ async function carregarResumoFamiliaMes() {
 async function carregarDespesasFamiliaMes() {
     try {
         const [lista, previas] = await Promise.all([
-            apiFetch(`/familia/despesas?mes=${state.mesAtual}`),
-            apiFetch(`/familia/despesas/previas?mes=${state.mesAtual}`).catch(() => [])
+            apiFetch(`/familia/despesas?mes=${state.mesAtual}&ano=${state.anoAtual}`),
+            apiFetch(`/familia/despesas/previas?mes=${state.mesAtual}&ano=${state.anoAtual}`).catch(() => [])
         ]);
         const lancadas = Array.isArray(lista) ? lista : [];
         const previasFam = Array.isArray(previas) ? previas : [];
@@ -921,6 +931,11 @@ function renderizarPainelDespesasFamilia() {
     tbody.innerHTML = filtradas.map(d => {
         const isPrevia = Boolean(d.isPrevia);
         const origemFam = d.mesOrigem ? (MESES_LABEL[d.mesOrigem.toLowerCase()] || d.mesOrigem) : '';
+        const tipoBadgeFam = d.isFixa
+            ? '<span class="badge badge-fixa">Fixa</span>'
+            : (d.totalParcelas > 1
+                ? `<span class="badge badge-parcela">Parcela ${d.parcelaAtual}/${d.totalParcelas}</span>`
+                : '<span class="income-meta">Variável</span>');
         return `
         <tr class="${isPrevia ? 'row-previa' : ''}">
             <td data-label="Status">${isPrevia ? renderizarBadgePrevia() : renderizarBadgePagamento(d.isPaga)}</td>
@@ -933,7 +948,7 @@ function renderizarPainelDespesasFamilia() {
             </td>
             <td data-label="Categoria"><span class="badge badge-cat">${escapeHtml(d.categoria || 'Outros')}</span></td>
             <td data-label="Vencimento">${escapeHtml(d.dataVencimento || '-')}</td>
-            <td data-label="Tipo">${d.isFixa ? '<span class="badge badge-fixa">Fixa</span>' : '<span class="income-meta">Variável</span>'}</td>
+            <td data-label="Tipo">${tipoBadgeFam}</td>
             <td data-label="Valor" class="text-right"><strong>${formatCurrency(d.valor)}</strong></td>
             ${state.souTitularFamilia ? `
             <td data-label="Ações" class="text-right">
@@ -985,7 +1000,7 @@ async function alternarPagamentoDespesa(id, marcarPaga) {
         item.isPaga = marcarPaga;
         renderizarDespesas();
 
-        if (state.resumo && (item.mes || '').toLowerCase() === state.mesAtual) {
+        if (state.resumo && (item.mes || '').toLowerCase() === state.mesAtual && (!item.ano || Number(item.ano) === Number(state.anoAtual))) {
             const delta = (marcarPaga ? 1 : -1) * Number(item.valor || 0);
             const novasPagas = Math.max(0, Number(state.resumo.despesasPagas || 0) + delta);
             const receita = Number(state.resumo.receitaTotal || 0);
@@ -1031,6 +1046,39 @@ async function estornarDespesa(id) {
     return alternarPagamentoDespesa(id, false);
 }
 
+function atualizarPreviaParcelamento() {
+    const chkFixa = document.getElementById('despesaIsFixa');
+    const inputParcelas = document.getElementById('despesaTotalParcelas');
+    const hint = document.getElementById('despesaParcelasHint');
+    if (!chkFixa || !inputParcelas || !hint) return;
+
+    if (chkFixa.checked) {
+        inputParcelas.value = '1';
+        inputParcelas.disabled = true;
+        hint.textContent = 'Despesa fixa mensal (não usa parcelamento)';
+        return;
+    }
+
+    inputParcelas.disabled = false;
+    const total = Math.max(1, Math.min(120, Number(inputParcelas.value) || 1));
+    if (total > 1) {
+        chkFixa.checked = false;
+        chkFixa.disabled = true;
+        const valor = Number(document.getElementById('despesaValor')?.value || 0);
+        const mesInicio = document.getElementById('despesaMes')?.value || state.mesAtual;
+        const anoInicio = Number(document.getElementById('despesaAno')?.value || state.anoAtual);
+        const idxInicio = Math.max(0, MESES.indexOf(mesInicio));
+        const totalMeses = idxInicio + total - 1;
+        const mesFim = MESES[totalMeses % 12];
+        const anoFim = anoInicio + Math.floor(totalMeses / 12);
+        const valorTexto = valor > 0 ? ` de ${formatCurrency(valor)}` : '';
+        hint.textContent = `${total}x${valorTexto} (${MESES_LABEL[mesInicio]}/${anoInicio} até ${MESES_LABEL[mesFim]}/${anoFim})`;
+    } else {
+        chkFixa.disabled = false;
+        hint.textContent = 'Lançamento único no mês selecionado';
+    }
+}
+
 function abrirEditarDespesa(id) {
     const d = state.despesas.find(item => item.id === id);
     if (!d) return;
@@ -1040,16 +1088,21 @@ function abrirEditarDespesa(id) {
     document.getElementById('despesaValor').value = d.valor;
     document.getElementById('despesaDataVencimento').value = brToIsoDate(d.dataVencimento);
     document.getElementById('despesaMes').value = (d.mes || state.mesAtual).toLowerCase();
+    document.getElementById('despesaAno').value = d.ano || state.anoAtual;
     document.getElementById('despesaCategoria').value = d.categoria || '';
-    document.getElementById('despesaIsFixa').checked = Boolean(d.isFixa);
+    const chkFixa = document.getElementById('despesaIsFixa');
+    chkFixa.disabled = false;
+    chkFixa.checked = Boolean(d.isFixa);
+    document.getElementById('grupoParcelamentoWrap')?.classList.add('hidden');
     abrirModalAcessivel(document.getElementById('modalDespesa'), document.getElementById('despesaDescricao'));
 }
 
 async function excluirDespesa(id) {
     const d = state.despesas.find(item => item.id === id);
+    const rotuloParcela = d?.totalParcelas > 1 ? ` (parcela ${d.parcelaAtual}/${d.totalParcelas})` : '';
     const confirmado = await confirmarAcaoDestrutiva(
         'Excluir Despesa',
-        `Deseja realmente excluir "${d?.descricao || 'esta despesa'}"? Esta ação não pode ser desfeita.`,
+        `Deseja realmente excluir "${d?.descricao || 'esta despesa'}"${rotuloParcela}? Esta ação não pode ser desfeita.`,
         'Excluir Despesa'
     );
     if (!confirmado) return;
@@ -1158,11 +1211,31 @@ async function removerMembroFamilia(vinculoId, nome, souTitular) {
     } catch (err) { showToast(err.message, 'error'); }
 }
 
-function irParaMesSelecionado(mesAlvo) {
+function garantirOpcaoAno(selectAno, ano) {
+    if (!selectAno) return;
+    const val = String(ano);
+    if (!Array.from(selectAno.options).some(opt => opt.value === val)) {
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = val;
+        selectAno.appendChild(opt);
+    }
+}
+
+function irParaMesSelecionado(mesAlvo, anoAlvo = null) {
     const mesDestino = MESES.includes(mesAlvo) ? mesAlvo : MESES[new Date().getMonth()];
     state.mesAtual = mesDestino;
+    if (anoAlvo !== null && Number.isFinite(Number(anoAlvo))) {
+        state.anoAtual = Number(anoAlvo);
+    }
+    state.page = 0;
     const selectMesGlobal = document.getElementById('selectMesGlobal');
+    const selectAnoGlobal = document.getElementById('selectAnoGlobal');
     if (selectMesGlobal) selectMesGlobal.value = mesDestino;
+    if (selectAnoGlobal) {
+        garantirOpcaoAno(selectAnoGlobal, state.anoAtual);
+        selectAnoGlobal.value = String(state.anoAtual);
+    }
     atualizarTudo();
 }
 
@@ -1344,23 +1417,59 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('btnLogout')?.addEventListener('click', executarLogout);
     document.getElementById('btnLogoutConta')?.addEventListener('click', executarLogout);
 
-    // Seletor global de mês
+    // Seletor global de mês e ano
     const selectMesGlobal = document.getElementById('selectMesGlobal');
+    const selectAnoGlobal = document.getElementById('selectAnoGlobal');
+    if (selectAnoGlobal) {
+        const anoBase = new Date().getFullYear();
+        selectAnoGlobal.innerHTML = '';
+        for (let a = anoBase - 2; a <= anoBase + 3; a++) {
+            garantirOpcaoAno(selectAnoGlobal, a);
+        }
+        garantirOpcaoAno(selectAnoGlobal, state.anoAtual);
+        selectAnoGlobal.value = String(state.anoAtual);
+        selectAnoGlobal.addEventListener('change', async (e) => {
+            state.anoAtual = Number(e.target.value);
+            state.page = 0;
+            await atualizarTudo();
+        });
+    }
     selectMesGlobal.value = state.mesAtual;
     selectMesGlobal.addEventListener('change', async (e) => {
         state.mesAtual = e.target.value;
+        state.page = 0;
         await atualizarTudo();
     });
     document.getElementById('btnPrevMes')?.addEventListener('click', async () => {
         const idx = MESES.indexOf(state.mesAtual);
-        state.mesAtual = MESES[(idx - 1 + 12) % 12];
+        if (idx === 0) {
+            state.mesAtual = MESES[11];
+            state.anoAtual -= 1;
+        } else {
+            state.mesAtual = MESES[idx - 1];
+        }
+        state.page = 0;
         selectMesGlobal.value = state.mesAtual;
+        if (selectAnoGlobal) {
+            garantirOpcaoAno(selectAnoGlobal, state.anoAtual);
+            selectAnoGlobal.value = String(state.anoAtual);
+        }
         await atualizarTudo();
     });
     document.getElementById('btnNextMes')?.addEventListener('click', async () => {
         const idx = MESES.indexOf(state.mesAtual);
-        state.mesAtual = MESES[(idx + 1) % 12];
+        if (idx === 11) {
+            state.mesAtual = MESES[0];
+            state.anoAtual += 1;
+        } else {
+            state.mesAtual = MESES[idx + 1];
+        }
+        state.page = 0;
         selectMesGlobal.value = state.mesAtual;
+        if (selectAnoGlobal) {
+            garantirOpcaoAno(selectAnoGlobal, state.anoAtual);
+            selectAnoGlobal.value = String(state.anoAtual);
+        }
         await atualizarTudo();
     });
 
@@ -1980,7 +2089,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.getElementById('despesaId').value = '';
         document.getElementById('modalDespesaTitulo').textContent = 'Nova Despesa';
         document.getElementById('despesaMes').value = state.mesAtual;
+        document.getElementById('despesaAno').value = state.anoAtual;
+        document.getElementById('despesaTotalParcelas').value = '1';
+        document.getElementById('despesaIsFixa').disabled = false;
+        document.getElementById('grupoParcelamentoWrap')?.classList.remove('hidden');
+        atualizarPreviaParcelamento();
         abrirModalAcessivel(modalDespesa, document.getElementById('despesaDescricao'));
+    });
+    ['despesaIsFixa', 'despesaTotalParcelas', 'despesaValor', 'despesaMes', 'despesaAno'].forEach(elId => {
+        document.getElementById(elId)?.addEventListener('input', atualizarPreviaParcelamento);
+        document.getElementById(elId)?.addEventListener('change', atualizarPreviaParcelamento);
     });
     const fecharDespesa = () => fecharModalAcessivel(modalDespesa);
     document.getElementById('btnFecharModalDespesa')?.addEventListener('click', fecharDespesa);
@@ -1989,13 +2107,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('formDespesa')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const id = document.getElementById('despesaId').value;
+        const totalParcelas = id ? 1 : Math.max(1, Number(document.getElementById('despesaTotalParcelas').value || 1));
         const payload = {
             descricao: document.getElementById('despesaDescricao').value.trim(),
             valor: Number(document.getElementById('despesaValor').value),
             mes: document.getElementById('despesaMes').value,
+            ano: Number(document.getElementById('despesaAno').value),
             dataVencimento: isoToBrDate(document.getElementById('despesaDataVencimento').value),
             isFixa: document.getElementById('despesaIsFixa').checked,
-            categoria: document.getElementById('despesaCategoria').value.trim() || 'Outros'
+            categoria: document.getElementById('despesaCategoria').value.trim() || 'Outros',
+            ...(id ? {} : { totalParcelas })
         };
         try {
             if (id) {
@@ -2003,7 +2124,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 showToast('Despesa atualizada.');
             } else {
                 await apiFetch('/despesas', { method: 'POST', body: JSON.stringify(payload) });
-                showToast('Despesa cadastrada.');
+                showToast(totalParcelas > 1
+                    ? `Despesa parcelada cadastrada (${totalParcelas} parcelas).`
+                    : 'Despesa cadastrada.');
             }
             fecharDespesa();
             await atualizarTudo();

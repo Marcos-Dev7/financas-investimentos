@@ -22,6 +22,8 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -285,6 +287,10 @@ public class FamiliaService {
     }
 
     public List<DespesaFamiliaResponseDTO> listarDespesasFamilia(Mes mes) {
+        return listarDespesasFamilia(mes, null);
+    }
+
+    public List<DespesaFamiliaResponseDTO> listarDespesasFamilia(Mes mes, Integer ano) {
         Usuario usuario = exigirUsuarioAutenticado();
         ContextoFamiliaAtiva contexto = exigirContextoFamiliaAtiva(usuario);
 
@@ -292,9 +298,17 @@ public class FamiliaService {
             return List.of();
         }
 
-        List<Despesa> despesas = (mes != null)
-                ? despesaRepository.findByMesAndUsuarioIdIn(mes, contexto.usuariosComDespesasCompartilhadasIds())
-                : despesaRepository.findByUsuarioIdInOrderByDataVencimentoAsc(contexto.usuariosComDespesasCompartilhadasIds());
+        List<Despesa> despesas;
+        if (mes != null && ano != null) {
+            despesas = despesaRepository.findByMesAndAnoAndUsuarioIdIn(mes, ano, contexto.usuariosComDespesasCompartilhadasIds());
+        } else if (mes != null) {
+            despesas = despesaRepository.findByMesAndUsuarioIdIn(mes, contexto.usuariosComDespesasCompartilhadasIds());
+        } else {
+            despesas = despesaRepository.findByUsuarioIdInOrderByDataVencimentoAsc(contexto.usuariosComDespesasCompartilhadasIds());
+            if (ano != null) {
+                despesas = despesas.stream().filter(d -> ano.equals(d.getAno())).toList();
+            }
+        }
 
         return despesas.stream()
                 .sorted(Comparator.comparing(
@@ -306,9 +320,13 @@ public class FamiliaService {
     }
 
     public List<DespesaFamiliaResponseDTO> listarPreviasFamilia(Mes mes) {
+        return listarPreviasFamilia(mes, null);
+    }
+
+    public List<DespesaFamiliaResponseDTO> listarPreviasFamilia(Mes mes, Integer ano) {
         Usuario usuario = exigirUsuarioAutenticado();
         ContextoFamiliaAtiva contexto = exigirContextoFamiliaAtiva(usuario);
-        return montarPreviasFamilia(mes, contexto, usuario);
+        return montarPreviasFamilia(mes, ano, contexto, usuario);
     }
 
     private static final int MAX_MESES_PREVIA = 6;
@@ -323,40 +341,50 @@ public class FamiliaService {
             Mes mesOrigem
     ) {}
 
-    private List<DespesaFamiliaResponseDTO> montarPreviasFamilia(Mes mesAlvo, ContextoFamiliaAtiva contexto, Usuario usuarioLogado) {
+    private List<DespesaFamiliaResponseDTO> montarPreviasFamilia(Mes mesAlvo, Integer anoAlvo, ContextoFamiliaAtiva contexto, Usuario usuarioLogado) {
         if (mesAlvo == null || contexto.usuariosComDespesasCompartilhadasIds().isEmpty()) {
             return List.of();
         }
 
         Mes mesAtual = obterMesAtualCalendario();
-        int distancia = (mesAlvo.ordinal() - mesAtual.ordinal() + 12) % 12;
+        int anoAtual = LocalDate.now().getYear();
+        boolean filtrarPorAno = anoAlvo != null;
+
+        int distancia;
+        if (filtrarPorAno) {
+            long mesesEntre = ChronoUnit.MONTHS.between(
+                    YearMonth.of(anoAtual, mesAtual.ordinal() + 1),
+                    YearMonth.of(anoAlvo, mesAlvo.ordinal() + 1)
+            );
+            distancia = (int) mesesEntre;
+        } else {
+            distancia = (mesAlvo.ordinal() - mesAtual.ordinal() + 12) % 12;
+        }
         if (distancia < 1 || distancia > MAX_MESES_PREVIA) {
             return List.of();
         }
 
         Map<String, ItemPreviaFamilia> fixasAtivas = new LinkedHashMap<>();
-        List<Despesa> iniciais = Optional.ofNullable(
-                despesaRepository.findByMesAndUsuarioIdIn(mesAtual, contexto.usuariosComDespesasCompartilhadasIds())
-        ).orElse(List.of());
+        List<Despesa> iniciais = buscarDespesasFamiliaParaPrevia(mesAtual, filtrarPorAno ? anoAtual : null, contexto.usuariosComDespesasCompartilhadasIds());
         for (Despesa d : iniciais) {
             if (Boolean.TRUE.equals(d.getIsFixa())) {
                 fixasAtivas.put(chaveUsuarioDescricao(d), criarItemPreviaFamilia(d, usuarioLogado, mesAtual));
             }
         }
 
-        Mes cursor = mesAtual;
+        YearMonth cursorYm = YearMonth.of(anoAtual, mesAtual.ordinal() + 1);
         for (int passo = 1; passo <= distancia; passo++) {
-            cursor = cursor.proximo();
-            List<Despesa> reaisNoPasso = Optional.ofNullable(
-                    despesaRepository.findByMesAndUsuarioIdIn(cursor, contexto.usuariosComDespesasCompartilhadasIds())
-            ).orElse(List.of());
+            cursorYm = cursorYm.plusMonths(1);
+            Mes cursorMes = Mes.values()[cursorYm.getMonthValue() - 1];
+            Integer cursorAno = filtrarPorAno ? cursorYm.getYear() : null;
+            List<Despesa> reaisNoPasso = buscarDespesasFamiliaParaPrevia(cursorMes, cursorAno, contexto.usuariosComDespesasCompartilhadasIds());
 
             Set<String> chavesReais = reaisNoPasso.stream()
                     .map(this::chaveUsuarioDescricao)
                     .collect(Collectors.toSet());
 
             if (passo == distancia) {
-                Mes mesFinal = cursor;
+                int anoFinal = cursorYm.getYear();
                 return fixasAtivas.entrySet().stream()
                         .filter(e -> !chavesReais.contains(e.getKey()))
                         .map(e -> {
@@ -365,7 +393,7 @@ public class FamiliaService {
                                     null,
                                     item.descricao(),
                                     item.valor(),
-                                    mesFinal,
+                                    cursorMes,
                                     item.dataVencimento() != null ? item.dataVencimento().plusMonths(1) : null,
                                     true,
                                     item.categoria(),
@@ -373,7 +401,10 @@ public class FamiliaService {
                                     item.responsavelNome(),
                                     item.pertenceAoUsuarioLogado(),
                                     true,
-                                    item.mesOrigem()
+                                    item.mesOrigem(),
+                                    anoFinal,
+                                    null,
+                                    null
                             );
                         })
                         .sorted(Comparator.comparing(
@@ -401,7 +432,7 @@ public class FamiliaService {
             for (Despesa real : reaisNoPasso) {
                 String chave = chaveUsuarioDescricao(real);
                 if (Boolean.TRUE.equals(real.getIsFixa())) {
-                    proximoEstado.put(chave, criarItemPreviaFamilia(real, usuarioLogado, cursor));
+                    proximoEstado.put(chave, criarItemPreviaFamilia(real, usuarioLogado, cursorMes));
                 } else {
                     proximoEstado.remove(chave);
                 }
@@ -410,6 +441,13 @@ public class FamiliaService {
         }
 
         return List.of();
+    }
+
+    private List<Despesa> buscarDespesasFamiliaParaPrevia(Mes mes, Integer ano, Set<Long> usuarioIds) {
+        List<Despesa> resultado = (ano == null)
+                ? despesaRepository.findByMesAndUsuarioIdIn(mes, usuarioIds)
+                : despesaRepository.findByMesAndAnoAndUsuarioIdIn(mes, ano, usuarioIds);
+        return Optional.ofNullable(resultado).orElse(List.of());
     }
 
     private ItemPreviaFamilia criarItemPreviaFamilia(Despesa d, Usuario usuarioLogado, Mes mesOrigem) {
@@ -488,31 +526,41 @@ public class FamiliaService {
                 d.getIsPaga(),
                 d.getUsuario() != null ? d.getUsuario().getNome() : "Família",
                 d.getUsuario() != null && d.getUsuario().getId().equals(usuarioLogado.getId()),
-                isPrevia
+                isPrevia,
+                null,
+                d.getAno(),
+                d.getParcelaAtual(),
+                d.getTotalParcelas()
         );
     }
 
     public ResumoFamiliaResponseDTO calcularResumoFamilia(Mes mes) {
+        return calcularResumoFamilia(mes, null);
+    }
+
+    public ResumoFamiliaResponseDTO calcularResumoFamilia(Mes mes, Integer ano) {
         Usuario usuario = exigirUsuarioAutenticado();
         ContextoFamiliaAtiva contexto = exigirContextoFamiliaAtiva(usuario);
 
         BigDecimal receitaTotal = BigDecimal.ZERO;
         if (!contexto.usuariosComRendaCompartilhadaIds().isEmpty()) {
-            receitaTotal = saldoRepository.findByMesAndUsuarioIdIn(mes, contexto.usuariosComRendaCompartilhadaIds())
-                    .stream()
+            List<Saldo> saldos = (ano == null)
+                    ? saldoRepository.findByMesAndUsuarioIdIn(mes, contexto.usuariosComRendaCompartilhadaIds())
+                    : saldoRepository.findByMesAndAnoAndUsuarioIdIn(mes, ano, contexto.usuariosComRendaCompartilhadaIds());
+            receitaTotal = saldos.stream()
                     .map(Saldo::getValor)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
         }
 
         List<Despesa> despesasMes = contexto.usuariosComDespesasCompartilhadasIds().isEmpty()
                 ? List.of()
-                : Optional.ofNullable(despesaRepository.findByMesAndUsuarioIdIn(mes, contexto.usuariosComDespesasCompartilhadasIds())).orElse(List.of());
+                : buscarDespesasFamiliaParaPrevia(mes, ano, contexto.usuariosComDespesasCompartilhadasIds());
 
         BigDecimal despesasBrutasLancadas = despesasMes.stream()
                 .map(Despesa::getValor)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        BigDecimal despesasPreviasFixas = montarPreviasFamilia(mes, contexto, usuario).stream()
+        BigDecimal despesasPreviasFixas = montarPreviasFamilia(mes, ano, contexto, usuario).stream()
                 .map(DespesaFamiliaResponseDTO::valor)
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);

@@ -18,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -27,16 +29,29 @@ public class DespesaService {
 
     private static final int MAX_PAGE_SIZE = 100;
     private static final Set<String> CAMPOS_ORDENACAO_PERMITIDOS = Set.of(
-            "dataVencimento", "valor", "descricao", "categoria", "isPaga", "mes", "id"
+            "dataVencimento", "valor", "descricao", "categoria", "isPaga", "mes", "ano", "id"
     );
 
     private final DespesaRepository despesaRepository;
 
     public Page<DespesaResponseDTO> listarDespesas(Pageable paginacao){
+        return listarDespesas(paginacao, null, null);
+    }
+
+    public Page<DespesaResponseDTO> listarDespesas(Pageable paginacao, Mes mes, Integer ano) {
         Pageable paginacaoSegura = sanitizarPaginacao(paginacao);
         Usuario usuario = exigirUsuarioAutenticado();
-        return despesaRepository.findByUsuarioId(usuario.getId(), paginacaoSegura)
-                .map(this::paraDTO);
+        Page<Despesa> page;
+        if (mes != null && ano != null) {
+            page = despesaRepository.findByUsuarioIdAndMesAndAno(usuario.getId(), mes, ano, paginacaoSegura);
+        } else if (mes != null) {
+            page = despesaRepository.findByUsuarioIdAndMes(usuario.getId(), mes, paginacaoSegura);
+        } else if (ano != null) {
+            page = despesaRepository.findByUsuarioIdAndAno(usuario.getId(), ano, paginacaoSegura);
+        } else {
+            page = despesaRepository.findByUsuarioId(usuario.getId(), paginacaoSegura);
+        }
+        return page.map(this::paraDTO);
     }
 
     private Pageable sanitizarPaginacao(Pageable paginacao) {
@@ -65,8 +80,45 @@ public class DespesaService {
     @Transactional
     public DespesaResponseDTO cadastrarDespesas(DespesaRequestDTO despesaRequestDTO) {
         Usuario usuario = exigirUsuarioAutenticado();
+        int anoBase = resolverAnoBase(despesaRequestDTO);
+        int totalParcelas = despesaRequestDTO.totalParcelas() != null ? despesaRequestDTO.totalParcelas() : 1;
+
+        if (totalParcelas > 1) {
+            if (Boolean.TRUE.equals(despesaRequestDTO.isFixa())) {
+                throw new IllegalArgumentException("Despesa fixa não pode ser parcelada. Escolha fixa ou parcelada.");
+            }
+            String grupo = UUID.randomUUID().toString();
+            YearMonth baseYm = YearMonth.of(anoBase, despesaRequestDTO.mes().ordinal() + 1);
+            List<Despesa> parcelas = new ArrayList<>(totalParcelas);
+
+            for (int i = 1; i <= totalParcelas; i++) {
+                YearMonth ymParcela = baseYm.plusMonths(i - 1L);
+                Mes mesParcela = Mes.values()[ymParcela.getMonthValue() - 1];
+                LocalDate vencimentoParcela = despesaRequestDTO.dataVencimento() != null
+                        ? despesaRequestDTO.dataVencimento().plusMonths(i - 1L)
+                        : null;
+
+                Despesa parcela = new Despesa(
+                        despesaRequestDTO.descricao(),
+                        mesParcela,
+                        ymParcela.getYear(),
+                        despesaRequestDTO.valor(),
+                        false,
+                        vencimentoParcela,
+                        despesaRequestDTO.categoria()
+                );
+                parcela.setUsuario(usuario);
+                parcela.definirParcelamento(i, totalParcelas, grupo);
+                parcelas.add(parcela);
+            }
+
+            List<Despesa> salvas = despesaRepository.saveAll(parcelas);
+            return paraDTO(salvas.getFirst());
+        }
+
         Despesa despesa = new Despesa(despesaRequestDTO.descricao(),
                 despesaRequestDTO.mes(),
+                anoBase,
                 despesaRequestDTO.valor(),
                 despesaRequestDTO.isFixa(),
                 despesaRequestDTO.dataVencimento(),
@@ -74,6 +126,15 @@ public class DespesaService {
         despesa.setUsuario(usuario);
 
         return paraDTO(despesaRepository.save(despesa));
+    }
+
+    private int resolverAnoBase(DespesaRequestDTO dto) {
+        if (dto.ano() != null) {
+            return dto.ano();
+        }
+        return dto.dataVencimento() != null
+                ? dto.dataVencimento().getYear()
+                : LocalDate.now().getYear();
     }
 
     @Transactional
@@ -86,6 +147,19 @@ public class DespesaService {
     @Transactional
     public void deletarDespesas(Long id) {
         var despesa = encontrarDespesa(id);
+        despesaRepository.delete(despesa);
+    }
+
+    @Transactional
+    public void deletarDespesas(Long id, boolean apagarGrupo) {
+        var despesa = encontrarDespesa(id);
+        if (apagarGrupo && despesa.getGrupoParcelamento() != null && !despesa.getGrupoParcelamento().isBlank()) {
+            despesaRepository.deleteByUsuarioIdAndGrupoParcelamento(
+                    despesa.getUsuario().getId(),
+                    despesa.getGrupoParcelamento()
+            );
+            return;
+        }
         despesaRepository.delete(despesa);
     }
 
@@ -104,8 +178,14 @@ public class DespesaService {
     }
 
     public BigDecimal somarSaidaMes(Mes mes){
+        return somarSaidaMes(mes, null);
+    }
+
+    public BigDecimal somarSaidaMes(Mes mes, Integer ano){
         Usuario usuario = exigirUsuarioAutenticado();
-        var resumoDespesasMes = despesaRepository.findByMesAndUsuarioId(mes, usuario.getId());
+        var resumoDespesasMes = (ano == null)
+                ? despesaRepository.findByMesAndUsuarioId(mes, usuario.getId())
+                : despesaRepository.findByMesAndAnoAndUsuarioId(mes, ano, usuario.getId());
 
         return resumoDespesasMes.stream()
                 .filter(d -> Boolean.TRUE.equals(d.getIsPaga()))
@@ -122,19 +202,27 @@ public class DespesaService {
                 despesa.getDataVencimento(),
                 despesa.getIsFixa(),
                 despesa.getCategoria(),
-                despesa.getIsPaga()
+                despesa.getIsPaga(),
+                false,
+                null,
+                despesa.getAno(),
+                despesa.getParcelaAtual(),
+                despesa.getTotalParcelas(),
+                despesa.getGrupoParcelamento()
         );
     }
 
     public BigDecimal somarTotalBruto(Mes mes) {
-        Usuario usuario = exigirUsuarioAutenticado();
-        var resultado = despesaRepository.somarTotalPorMesEUsuario(mes, usuario.getId());
+        return somarTotalBruto(mes, null);
+    }
 
-        if (resultado == null){
-            return BigDecimal.ZERO;
-        } else {
-            return resultado;
-        }
+    public BigDecimal somarTotalBruto(Mes mes, Integer ano) {
+        Usuario usuario = exigirUsuarioAutenticado();
+        var resultado = (ano == null)
+                ? despesaRepository.somarTotalPorMesEUsuario(mes, usuario.getId())
+                : despesaRepository.somarTotalPorMesEAnoEUsuario(mes, ano, usuario.getId());
+
+        return resultado == null ? BigDecimal.ZERO : resultado;
     }
 
     private static final int MAX_MESES_PREVIA = 6;
@@ -148,21 +236,36 @@ public class DespesaService {
     ) {}
 
     public List<DespesaResponseDTO> listarPreviasMes(Mes mesAlvo) {
+        return listarPreviasMes(mesAlvo, null);
+    }
+
+    public List<DespesaResponseDTO> listarPreviasMes(Mes mesAlvo, Integer anoAlvo) {
         Usuario usuario = exigirUsuarioAutenticado();
         if (mesAlvo == null) {
             return List.of();
         }
 
         Mes mesAtual = obterMesAtualCalendario();
-        int distancia = (mesAlvo.ordinal() - mesAtual.ordinal() + 12) % 12;
+        int anoAtual = LocalDate.now().getYear();
+        boolean filtrarPorAno = anoAlvo != null;
+
+        int distancia;
+        if (filtrarPorAno) {
+            long mesesEntre = ChronoUnit.MONTHS.between(
+                    YearMonth.of(anoAtual, mesAtual.ordinal() + 1),
+                    YearMonth.of(anoAlvo, mesAlvo.ordinal() + 1)
+            );
+            distancia = (int) mesesEntre;
+        } else {
+            distancia = (mesAlvo.ordinal() - mesAtual.ordinal() + 12) % 12;
+        }
+
         if (distancia < 1 || distancia > MAX_MESES_PREVIA) {
             return List.of();
         }
 
         Map<String, ItemPreviaFixa> fixasAtivas = new LinkedHashMap<>();
-        List<Despesa> iniciais = Optional.ofNullable(
-                despesaRepository.findByMesAndUsuarioId(mesAtual, usuario.getId())
-        ).orElse(List.of());
+        List<Despesa> iniciais = buscarDespesasMesParaPrevia(mesAtual, filtrarPorAno ? anoAtual : null, usuario.getId());
         for (Despesa d : iniciais) {
             if (Boolean.TRUE.equals(d.getIsFixa())) {
                 fixasAtivas.put(normalizarChaveDescricao(d.getDescricao()), new ItemPreviaFixa(
@@ -171,19 +274,19 @@ public class DespesaService {
             }
         }
 
-        Mes cursor = mesAtual;
+        YearMonth cursorYm = YearMonth.of(anoAtual, mesAtual.ordinal() + 1);
         for (int passo = 1; passo <= distancia; passo++) {
-            cursor = cursor.proximo();
-            List<Despesa> reaisNoPasso = Optional.ofNullable(
-                    despesaRepository.findByMesAndUsuarioId(cursor, usuario.getId())
-            ).orElse(List.of());
+            cursorYm = cursorYm.plusMonths(1);
+            Mes cursorMes = Mes.values()[cursorYm.getMonthValue() - 1];
+            Integer cursorAno = filtrarPorAno ? cursorYm.getYear() : null;
+            List<Despesa> reaisNoPasso = buscarDespesasMesParaPrevia(cursorMes, cursorAno, usuario.getId());
 
             Set<String> chavesReais = reaisNoPasso.stream()
                     .map(d -> normalizarChaveDescricao(d.getDescricao()))
                     .collect(Collectors.toSet());
 
             if (passo == distancia) {
-                Mes mesFinal = cursor;
+                int anoFinal = cursorYm.getYear();
                 return fixasAtivas.entrySet().stream()
                         .filter(e -> !chavesReais.contains(e.getKey()))
                         .map(e -> {
@@ -192,13 +295,17 @@ public class DespesaService {
                                     null,
                                     item.descricao(),
                                     item.valor(),
-                                    mesFinal,
+                                    cursorMes,
                                     item.dataVencimento() != null ? item.dataVencimento().plusMonths(1) : null,
                                     true,
                                     item.categoria(),
                                     false,
                                     true,
-                                    item.mesOrigem()
+                                    item.mesOrigem(),
+                                    anoFinal,
+                                    null,
+                                    null,
+                                    null
                             );
                         })
                         .toList();
@@ -217,7 +324,7 @@ public class DespesaService {
                 String chave = normalizarChaveDescricao(real.getDescricao());
                 if (Boolean.TRUE.equals(real.getIsFixa())) {
                     proximoEstado.put(chave, new ItemPreviaFixa(
-                            real.getDescricao(), real.getValor(), real.getDataVencimento(), real.getCategoria(), cursor
+                            real.getDescricao(), real.getValor(), real.getDataVencimento(), real.getCategoria(), cursorMes
                     ));
                 } else {
                     proximoEstado.remove(chave);
@@ -229,8 +336,19 @@ public class DespesaService {
         return List.of();
     }
 
+    private List<Despesa> buscarDespesasMesParaPrevia(Mes mes, Integer ano, Long usuarioId) {
+        List<Despesa> resultado = (ano == null)
+                ? despesaRepository.findByMesAndUsuarioId(mes, usuarioId)
+                : despesaRepository.findByMesAndAnoAndUsuarioId(mes, ano, usuarioId);
+        return Optional.ofNullable(resultado).orElse(List.of());
+    }
+
     public BigDecimal somarPreviasFixasMes(Mes mes) {
-        return listarPreviasMes(mes).stream()
+        return somarPreviasFixasMes(mes, null);
+    }
+
+    public BigDecimal somarPreviasFixasMes(Mes mes, Integer ano) {
+        return listarPreviasMes(mes, ano).stream()
                 .map(DespesaResponseDTO::valor)
                 .filter(Objects::nonNull)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);

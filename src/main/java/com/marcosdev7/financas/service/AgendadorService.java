@@ -4,10 +4,14 @@ import com.marcosdev7.financas.domain.Despesa;
 import com.marcosdev7.financas.domain.Mes;
 import com.marcosdev7.financas.repository.DespesaRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.Locale;
 
 @Service
@@ -16,20 +20,29 @@ public class AgendadorService {
 
     private final DespesaRepository despesaRepository;
 
-    @Scheduled(cron = "0 0 0 1 * *")
-    public void projetarDespesasMesSeguinte() {
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void projetarAoIniciarSeNecessario() {
+        projetarDespesasMesSeguinte();
+    }
 
-        Mes mesAtual = Mes.values()[LocalDate.now().getMonthValue() - 1];
-        Mes mesAnterior = mesAtual.anterior();
-        var despesasFixas = despesaRepository.findByIsFixaTrueAndMes(mesAnterior);
+    @Scheduled(cron = "0 0 0 1 * *")
+    @Transactional
+    public void projetarDespesasMesSeguinte() {
+        YearMonth atual = obterMesAnoAtual();
+        YearMonth anterior = atual.minusMonths(1);
+        Mes mesAtual = Mes.values()[atual.getMonthValue() - 1];
+        Mes mesAnterior = Mes.values()[anterior.getMonthValue() - 1];
+        int anoAtual = atual.getYear();
+        int anoAnterior = anterior.getYear();
+
+        var despesasFixas = despesaRepository.findByIsFixaTrueAndMesAndAno(mesAnterior, anoAnterior);
         despesasFixas.forEach(d -> {
-            Mes proximoMes = d.getMes().proximo();
             if (d.getUsuario() != null) {
-                String chaveDesc = d.getDescricao() == null ? "" : d.getDescricao().trim().toLowerCase(Locale.ROOT);
-                boolean jaExiste = despesaRepository.findByMesAndUsuarioId(proximoMes, d.getUsuario().getId())
+                String chaveDesc = normalizarDescricao(d.getDescricao());
+                boolean jaExiste = despesaRepository.findByMesAndAnoAndUsuarioId(mesAtual, anoAtual, d.getUsuario().getId())
                         .stream()
-                        .anyMatch(ex -> ex.getDescricao() != null
-                                && ex.getDescricao().trim().toLowerCase(Locale.ROOT).equals(chaveDesc));
+                        .anyMatch(ex -> normalizarDescricao(ex.getDescricao()).equals(chaveDesc));
                 if (jaExiste) {
                     return;
                 }
@@ -37,11 +50,12 @@ public class AgendadorService {
 
             LocalDate proximaData = d.getDataVencimento() != null
                     ? d.getDataVencimento().plusMonths(1)
-                    : LocalDate.now().withDayOfMonth(1);
+                    : LocalDate.of(anoAtual, atual.getMonthValue(), 1);
 
             Despesa novaDespesa = new Despesa(
                     d.getDescricao(),
-                    proximoMes,
+                    mesAtual,
+                    anoAtual,
                     d.getValor(),
                     d.getIsFixa(),
                     proximaData,
@@ -51,5 +65,13 @@ public class AgendadorService {
 
             despesaRepository.save(novaDespesa);
         });
+    }
+
+    protected YearMonth obterMesAnoAtual() {
+        return YearMonth.now();
+    }
+
+    private String normalizarDescricao(String descricao) {
+        return descricao == null ? "" : descricao.trim().toLowerCase(Locale.ROOT);
     }
 }

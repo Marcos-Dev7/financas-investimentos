@@ -17,10 +17,22 @@ public class CalculoService {
     private final DespesaService despesaService;
 
     public SobraMesResponseDTO calculaSobraLivreMes(Mes mes) {
-        var receitaTotal = saldoService.somarTotalEntradas(mes);
-        var despesasPagas = despesaService.somarSaidaMes(mes);
-        var despesasBrutasLancadas = Optional.ofNullable(despesaService.somarTotalBruto(mes)).orElse(BigDecimal.ZERO);
-        var despesasPreviasFixas = Optional.ofNullable(despesaService.somarPreviasFixasMes(mes)).orElse(BigDecimal.ZERO);
+        return calculaSobraLivreMes(mes, null);
+    }
+
+    public SobraMesResponseDTO calculaSobraLivreMes(Mes mes, Integer ano) {
+        var receitaTotal = ano == null
+                ? saldoService.somarTotalEntradas(mes)
+                : saldoService.somarTotalEntradas(mes, ano);
+        var despesasPagas = ano == null
+                ? despesaService.somarSaidaMes(mes)
+                : despesaService.somarSaidaMes(mes, ano);
+        var despesasBrutasLancadas = Optional.ofNullable(
+                ano == null ? despesaService.somarTotalBruto(mes) : despesaService.somarTotalBruto(mes, ano)
+        ).orElse(BigDecimal.ZERO);
+        var despesasPreviasFixas = Optional.ofNullable(
+                ano == null ? despesaService.somarPreviasFixasMes(mes) : despesaService.somarPreviasFixasMes(mes, ano)
+        ).orElse(BigDecimal.ZERO);
         var bruto = despesasBrutasLancadas.add(despesasPreviasFixas);
 
         var saldoCaixaAtual = receitaTotal.subtract(despesasPagas);
