@@ -1,10 +1,36 @@
 services:
+  financialfamily-db:
+    image: postgres:17-alpine
+    container_name: financialfamily-db
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${DB_NAME:-financialfamily}
+      POSTGRES_USER: ${DB_USERNAME:-financialfamily}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Defina DB_PASSWORD no .env}
+      TZ: America/Sao_Paulo
+    volumes:
+      - financialfamily_pgdata:/var/lib/postgresql/data
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-financialfamily} -d ${DB_NAME:-financialfamily}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - internal
+
   financialfamily-app:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: financialfamily-app
     restart: unless-stopped
+    depends_on:
+      financialfamily-db:
+        condition: service_healthy
     env_file:
       - .env
     environment:
@@ -16,8 +42,13 @@ services:
       - "8080"
     mem_limit: 800m
     networks:
+      - internal
       - proxy-net
 
+volumes:
+  financialfamily_pgdata:
+
 networks:
+  internal:
   proxy-net:
     external: true

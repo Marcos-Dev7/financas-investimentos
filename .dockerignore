@@ -10,6 +10,10 @@ build/
 .env.*
 !.env.example
 *.log
+backups/
+*.sql
+*.sql.gz
+*.dump
 .DS_Store
 HELP.md
 skills-lock.json

@@ -38,6 +38,10 @@ build/
 !.env.example
 .DS_Store
 *.log
+backups/
+*.sql
+*.sql.gz
+*.dump
 
 ### Local Agent Skills & Verification Artifacts ###
 .agents/
