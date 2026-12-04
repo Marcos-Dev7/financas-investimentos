@@ -2,9 +2,13 @@ package com.marcosdev7.mensageria.service;
 
 import com.marcosdev7.financas.domain.Despesa;
 import com.marcosdev7.financas.domain.Mes;
+import com.marcosdev7.financas.domain.Saldo;
 import com.marcosdev7.financas.repository.DespesaRepository;
+import com.marcosdev7.financas.repository.SaldoRepository;
 import com.marcosdev7.mensageria.domain.MensageriaVinculo;
 import com.marcosdev7.mensageria.repository.MensageriaVinculoRepository;
+import com.marcosdev7.planejador.domain.OrcamentoCategoria;
+import com.marcosdev7.planejador.repository.OrcamentoCategoriaRepository;
 import com.marcosdev7.usuarios.domain.Usuario;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +39,10 @@ class MensageriaServiceTest {
     private MensageriaVinculoRepository vinculoRepository;
     @Mock
     private DespesaRepository despesaRepository;
+    @Mock
+    private SaldoRepository saldoRepository;
+    @Mock
+    private OrcamentoCategoriaRepository orcamentoRepository;
     @Mock
     private TelegramCanalMensageria telegramCanal;
     @Mock
@@ -90,5 +98,19 @@ class MensageriaServiceTest {
         verify(despesaRepository, atLeastOnce()).save(captor.capture());
         assertThat(captor.getValue().getValor()).isEqualByComparingTo("45.90");
         assertThat(captor.getValue().getIsPaga()).isTrue();
+
+        ReflectionTestUtils.setField(mensageriaService, "saldoRepository", saldoRepository);
+        ReflectionTestUtils.setField(mensageriaService, "orcamentoRepository", orcamentoRepository);
+        when(saldoRepository.save(any(Saldo.class))).thenAnswer(inv -> inv.getArgument(0));
+        String respRecebi = mensageriaService.processarComandoTexto("TELEGRAM", "99999", "/recebi 1500 Freelance");
+        assertThat(respRecebi).contains("Receita lançada");
+
+        when(orcamentoRepository.findByUsuarioIdAndMesAndAnoOrderByCategoriaAsc(eq(1L), any(), anyInt()))
+                .thenReturn(java.util.List.of(new OrcamentoCategoria(dono, "Moradia", Mes.DEZEMBRO, 2026, new BigDecimal("100.00"))));
+        when(despesaRepository.findByMesAndAnoAndUsuarioId(any(), anyInt(), eq(1L)))
+                .thenReturn(java.util.List.of(energia));
+        String respResumo = mensageriaService.processarComandoTexto("TELEGRAM", "99999", "/resumo");
+        assertThat(respResumo).contains("Sobra livre prevista");
+        assertThat(respResumo).contains("ESTOURADO");
     }
 }

@@ -4,15 +4,25 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.marcosdev7.financas.domain.Despesa;
 import com.marcosdev7.financas.domain.Mes;
+import com.marcosdev7.financas.domain.Saldo;
 import com.marcosdev7.financas.repository.DespesaRepository;
+import com.marcosdev7.financas.repository.SaldoRepository;
+import com.marcosdev7.investimentos.domain.EstrategiaCarteira;
+import com.marcosdev7.investimentos.dto.AtivoMercadoDTO;
+import com.marcosdev7.investimentos.dto.IndicadoresMercadoDTO;
+import com.marcosdev7.investimentos.repository.EstrategiaCarteiraRepository;
+import com.marcosdev7.investimentos.service.MercadoDadosService;
 import com.marcosdev7.mensageria.domain.MensageriaVinculo;
 import com.marcosdev7.mensageria.dto.MensageriaStatusDTO;
 import com.marcosdev7.mensageria.repository.MensageriaVinculoRepository;
+import com.marcosdev7.planejador.domain.OrcamentoCategoria;
+import com.marcosdev7.planejador.repository.OrcamentoCategoriaRepository;
 import com.marcosdev7.planejador.service.ExtratoImportadorService;
 import com.marcosdev7.usuarios.domain.Usuario;
 import com.marcosdev7.usuarios.service.AuthService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.access.AccessDeniedException;
@@ -21,14 +31,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.List;
-import java.util.Locale;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -42,6 +52,7 @@ public class MensageriaService {
     private static final ZoneId ZONA_BR = ZoneId.of("America/Sao_Paulo");
     private static final DateTimeFormatter DATA_BR_CURTA = DateTimeFormatter.ofPattern("dd/MM");
     private static final Pattern GASTEI_PATTERN = Pattern.compile("^(?:/gastei|gastei)\\s+(?:R\\$\\s*)?([0-9]+(?:[.,][0-9]{1,2})?)\\s+(.+)$", Pattern.CASE_INSENSITIVE);
+    private static final Pattern RECEBI_PATTERN = Pattern.compile("^(?:/recebi|recebi)\\s+(?:R\\$\\s*)?([0-9]+(?:[.,][0-9]{1,2})?)\\s+(.+)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern PAGAR_PATTERN = Pattern.compile("^(?:/pagar|pagar)\\s+#?(\\d+)$", Pattern.CASE_INSENSITIVE);
 
     private final MensageriaVinculoRepository vinculoRepository;
@@ -49,6 +60,21 @@ public class MensageriaService {
     private final TelegramCanalMensageria telegramCanal;
     private final WhatsAppBridgeCanalMensageria whatsAppBridge;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Autowired(required = false)
+    private SaldoRepository saldoRepository;
+
+    @Autowired(required = false)
+    private OrcamentoCategoriaRepository orcamentoRepository;
+
+    @Autowired(required = false)
+    private EstrategiaCarteiraRepository estrategiaRepository;
+
+    @Autowired(required = false)
+    private MercadoDadosService mercadoDadosService;
+
+    @Value("${app.pluggy.allowed-email:}")
+    private String pluggyAllowedEmail;
 
     @Value("${app.telegram.bot-username:}")
     private String telegramBotUsername;
@@ -178,9 +204,20 @@ public class MensageriaService {
 
         if (upper.equals("/AJUDA") || upper.equals("AJUDA")) {
             return "Comandos FinancialFamily:\n"
+                    + "• /resumo — sobra livre do mês e tetos de orçamento\n"
                     + "• /contas — lista despesas pendentes do mês\n"
                     + "• /pagar 123 — dá baixa na despesa #123\n"
-                    + "• /gastei 45,90 Mercado — lança despesa já paga hoje";
+                    + "• /gastei 45,90 Mercado — lança despesa paga hoje\n"
+                    + "• /recebi 1500 Freelance — lança receita recebida hoje\n"
+                    + "• /investimentos — Selic/CDI e oportunidades B3 (PRO)";
+        }
+
+        if (upper.equals("/RESUMO") || upper.equals("RESUMO")) {
+            return montarResumoMesTexto(usuario);
+        }
+
+        if (upper.equals("/INVESTIMENTOS") || upper.equals("INVESTIMENTOS") || upper.equals("/MERCADO")) {
+            return montarResumoMercadoProTexto(usuario);
         }
 
         if (upper.equals("/CONTAS") || upper.equals("CONTAS")) {
@@ -239,6 +276,26 @@ public class MensageriaService {
             return "Gasto lançado! #" + nova.getId() + " " + desc + " — R$ " + formatBr(valor) + " (" + cat + ", paga hoje).";
         }
 
+        Matcher mRecebi = RECEBI_PATTERN.matcher(cmd);
+        if (mRecebi.matches()) {
+            if (saldoRepository == null) {
+                return "Módulo de receitas indisponível no momento.";
+            }
+            BigDecimal valor = new BigDecimal(mRecebi.group(1).replace(",", "."));
+            if (valor.compareTo(BigDecimal.ZERO) <= 0) {
+                return "Informe um valor maior que zero. Exemplo: /recebi 1500 Freelance";
+            }
+            String desc = ExtratoImportadorService.sanitizarDescricao(mRecebi.group(2));
+            if (desc.length() < 3) desc = "Receita " + desc;
+            LocalDate hoje = LocalDate.now(ZONA_BR);
+            Mes mesAtual = Mes.values()[hoje.getMonthValue() - 1];
+
+            Saldo nova = new Saldo(desc, valor, mesAtual, hoje.getYear(), false, true);
+            nova.setUsuario(usuario);
+            saldoRepository.save(nova);
+            return "Receita lançada! #" + nova.getId() + " " + desc + " — R$ " + formatBr(valor) + " (" + mesAtual.name() + "/" + hoje.getYear() + ").";
+        }
+
         return "Não entendi. Envie /ajuda para ver os comandos disponíveis.";
     }
 
@@ -253,22 +310,157 @@ public class MensageriaService {
 
         for (MensageriaVinculo vinculo : ativos) {
             if (vinculo.getChatId() == null || vinculo.getUsuario() == null) continue;
-            List<Despesa> vencendo = despesaRepository.findByMesAndAnoAndUsuarioId(mesAtual, hoje.getYear(), vinculo.getUsuario().getId())
+            Usuario usuario = vinculo.getUsuario();
+            StringBuilder sb = new StringBuilder();
+
+            List<Despesa> vencendo = despesaRepository.findByMesAndAnoAndUsuarioId(mesAtual, hoje.getYear(), usuario.getId())
                     .stream()
                     .filter(d -> !Boolean.TRUE.equals(d.getIsPaga()) && d.getDataVencimento() != null
                             && !d.getDataVencimento().isAfter(limite))
                     .toList();
-            if (vencendo.isEmpty()) continue;
-
-            StringBuilder sb = new StringBuilder("FinancialFamily — Contas vencendo até ").append(limite.format(DATA_BR_CURTA)).append(":\n");
-            for (Despesa d : vencendo) {
-                sb.append("• #").append(d.getId()).append(" ").append(d.getDescricao())
-                        .append(" — R$ ").append(formatBr(d.getValor()))
-                        .append(" (").append(d.getDataVencimento().format(DATA_BR_CURTA)).append(")\n");
+            if (!vencendo.isEmpty()) {
+                sb.append("Contas vencendo até ").append(limite.format(DATA_BR_CURTA)).append(":\n");
+                for (Despesa d : vencendo) {
+                    sb.append("• #").append(d.getId()).append(" ").append(d.getDescricao())
+                            .append(" — R$ ").append(formatBr(d.getValor()))
+                            .append(" (").append(d.getDataVencimento().format(DATA_BR_CURTA)).append(")\n");
+                }
+                sb.append("Responda /pagar ID para dar baixa.\n\n");
             }
-            sb.append("\nResponda /pagar ID para dar baixa.");
-            enviarPeloCanal(vinculo.getCanal(), vinculo.getChatId(), sb.toString());
+
+            List<String> alertasOrcamento = listarAlertasOrcamento(usuario.getId(), mesAtual, hoje.getYear());
+            if (!alertasOrcamento.isEmpty()) {
+                sb.append("Alertas de Orçamento:\n");
+                alertasOrcamento.forEach(a -> sb.append("• ").append(a).append("\n"));
+                sb.append("\n");
+            }
+
+            if (AuthService.isContaProEfetiva(usuario, pluggyAllowedEmail)) {
+                List<String> opps = listarDestaquesDescontoB3(usuario.getId());
+                if (!opps.isEmpty()) {
+                    sb.append("Radar B3 (PRO):\n");
+                    opps.forEach(o -> sb.append("• ").append(o).append("\n"));
+                }
+            }
+
+            if (sb.length() > 0) {
+                enviarPeloCanal(vinculo.getCanal(), vinculo.getChatId(), "FinancialFamily — Resumo do Dia:\n\n" + sb.toString().trim());
+            }
         }
+    }
+
+    public void notificarEventoPluggy(String instituicao, String evento) {
+        if (!telegramCanal.isHabilitado() && !whatsAppBridge.isHabilitado()) {
+            return;
+        }
+        List<MensageriaVinculo> ativos = vinculoRepository.findByAtivoTrueAndNotificarVencimentosTrue();
+        for (MensageriaVinculo v : ativos) {
+            if (v.getUsuario() != null && AuthService.isContaProEfetiva(v.getUsuario(), pluggyAllowedEmail)) {
+                String msg = "Open Finance (" + (instituicao != null ? instituicao : "Pluggy") + "): evento "
+                        + (evento != null ? evento : "atualizado") + " recebido. Saldos e transações atualizados no FinancialFamily.";
+                enviarPeloCanal(v.getCanal(), v.getChatId(), msg);
+            }
+        }
+    }
+
+    private String montarResumoMesTexto(Usuario usuario) {
+        LocalDate hoje = LocalDate.now(ZONA_BR);
+        Mes mes = Mes.values()[hoje.getMonthValue() - 1];
+        int ano = hoje.getYear();
+
+        List<Despesa> despesas = Optional.ofNullable(despesaRepository.findByMesAndAnoAndUsuarioId(mes, ano, usuario.getId())).orElse(List.of());
+        BigDecimal totalBruto = despesas.stream().map(Despesa::getValor).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal totalPago = despesas.stream().filter(d -> Boolean.TRUE.equals(d.getIsPaga())).map(Despesa::getValor).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal receitaTotal = BigDecimal.ZERO;
+        BigDecimal receitaRecebida = BigDecimal.ZERO;
+        if (saldoRepository != null) {
+            List<Saldo> saldos = Optional.ofNullable(saldoRepository.findByMesAndAnoAndUsuarioId(mes, ano, usuario.getId())).orElse(List.of());
+            receitaTotal = saldos.stream().map(Saldo::getValor).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+            receitaRecebida = saldos.stream().filter(s -> !Boolean.FALSE.equals(s.getIsRecebida())).map(Saldo::getValor).filter(Objects::nonNull).reduce(BigDecimal.ZERO, BigDecimal::add);
+        }
+
+        BigDecimal sobraPrevista = receitaTotal.subtract(totalBruto);
+        BigDecimal emCaixa = receitaRecebida.subtract(totalPago);
+
+        StringBuilder sb = new StringBuilder("Resumo ").append(mes.name()).append("/").append(ano).append(":\n");
+        sb.append("• Receitas: R$ ").append(formatBr(receitaTotal)).append(" (recebidas: R$ ").append(formatBr(receitaRecebida)).append(")\n");
+        sb.append("• Despesas: R$ ").append(formatBr(totalBruto)).append(" (pagas: R$ ").append(formatBr(totalPago)).append(")\n");
+        sb.append("• Sobra livre prevista: R$ ").append(formatBr(sobraPrevista)).append("\n");
+        sb.append("• Em caixa hoje: R$ ").append(formatBr(emCaixa));
+
+        List<String> alertasOrc = listarAlertasOrcamento(usuario.getId(), mes, ano);
+        if (!alertasOrc.isEmpty()) {
+            sb.append("\n\nTetos de Orçamento:\n");
+            alertasOrc.forEach(a -> sb.append("• ").append(a).append("\n"));
+        }
+        return sb.toString().trim();
+    }
+
+    private List<String> listarAlertasOrcamento(Long usuarioId, Mes mes, int ano) {
+        if (orcamentoRepository == null) return List.of();
+        List<OrcamentoCategoria> orcamentos = orcamentoRepository.findByUsuarioIdAndMesAndAnoOrderByCategoriaAsc(usuarioId, mes, ano);
+        if (orcamentos == null || orcamentos.isEmpty()) return List.of();
+
+        Map<String, BigDecimal> gastoPorCat = new HashMap<>();
+        for (Despesa d : Optional.ofNullable(despesaRepository.findByMesAndAnoAndUsuarioId(mes, ano, usuarioId)).orElse(List.of())) {
+            String cat = OrcamentoCategoria.normalizarCategoria(d.getCategoria() != null ? d.getCategoria() : "Outros");
+            gastoPorCat.merge(cat, d.getValor() != null ? d.getValor() : BigDecimal.ZERO, BigDecimal::add);
+        }
+
+        List<String> alertas = new ArrayList<>();
+        for (OrcamentoCategoria orc : orcamentos) {
+            if (orc.getLimiteValor() == null || orc.getLimiteValor().compareTo(BigDecimal.ZERO) <= 0) continue;
+            BigDecimal gasto = gastoPorCat.getOrDefault(orc.getCategoriaNormalizada(), BigDecimal.ZERO);
+            BigDecimal pct = gasto.multiply(new BigDecimal("100")).divide(orc.getLimiteValor(), 0, RoundingMode.HALF_UP);
+            if (pct.compareTo(new BigDecimal("100")) >= 0) {
+                alertas.add(orc.getCategoria() + " ESTOURADO (" + pct + "%: R$ " + formatBr(gasto) + " / R$ " + formatBr(orc.getLimiteValor()) + ")");
+            } else if (pct.compareTo(new BigDecimal("80")) >= 0) {
+                alertas.add(orc.getCategoria() + " em atenção (" + pct + "% do teto)");
+            }
+        }
+        return alertas;
+    }
+
+    private String montarResumoMercadoProTexto(Usuario usuario) {
+        if (!AuthService.isContaProEfetiva(usuario, pluggyAllowedEmail)) {
+            return "O radar de mercado e investimentos é exclusivo para contas PRO.";
+        }
+        if (mercadoDadosService == null) {
+            return "Dados de mercado indisponíveis no momento.";
+        }
+        IndicadoresMercadoDTO ind = mercadoDadosService.obterIndicadoresBcb();
+        StringBuilder sb = new StringBuilder("Mercado & Oportunidades (PRO):\n");
+        if (ind != null) {
+            sb.append("• Selic: ").append(ind.selicMetaAnual()).append("% | CDI: ").append(ind.cdiAnual())
+                    .append("% | IPCA: ").append(ind.ipcaMensal()).append("%\n");
+        }
+        List<String> opps = listarDestaquesDescontoB3(usuario.getId());
+        if (opps.isEmpty()) {
+            sb.append("• Nenhum ativo monitorado com desconto relevante hoje.");
+        } else {
+            opps.forEach(o -> sb.append("• ").append(o).append("\n"));
+        }
+        return sb.toString().trim();
+    }
+
+    private List<String> listarDestaquesDescontoB3(Long usuarioId) {
+        if (mercadoDadosService == null) return List.of();
+        String tickersTexto = "MXRF11,HGLG11,ITUB4,BBAS3,IVVB11";
+        if (estrategiaRepository != null) {
+            tickersTexto = estrategiaRepository.findByUsuarioId(usuarioId)
+                    .map(EstrategiaCarteira::getTickersMonitorados)
+                    .orElse(tickersTexto);
+        }
+        List<String> tickers = Arrays.stream(tickersTexto.split(",")).map(String::trim).filter(s -> !s.isBlank()).toList();
+        List<AtivoMercadoDTO> radar = Optional.ofNullable(mercadoDadosService.obterRadarMercado(tickers)).orElse(List.of());
+        return radar.stream()
+                .filter(a -> ("FIIs".equals(a.classe()) || "Ações / ETFs".equals(a.classe()))
+                        && a.variacao52SemPct() != null && a.variacao52SemPct().compareTo(new BigDecimal("-5.0")) <= 0)
+                .sorted(Comparator.comparing(AtivoMercadoDTO::variacao52SemPct))
+                .limit(3)
+                .map(a -> a.ticker() + ": R$ " + a.precoAtual() + " (" + a.variacao52SemPct() + "% da máx. 52s)")
+                .toList();
     }
 
     private boolean enviarPeloCanal(String canal, String chatId, String texto) {

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.marcosdev7.financas.domain.Despesa;
 import com.marcosdev7.financas.domain.Mes;
 import com.marcosdev7.financas.repository.DespesaRepository;
+import com.marcosdev7.mensageria.service.MensageriaService;
 import com.marcosdev7.openfinance.dto.ConexaoPluggyDTO;
 import com.marcosdev7.openfinance.dto.ContaPluggyDTO;
 import com.marcosdev7.openfinance.dto.InvestimentoPluggyDTO;
@@ -71,6 +72,9 @@ public class PluggyOpenFinanceService {
 
     @Autowired(required = false)
     private DespesaRepository despesaRepository;
+
+    @Autowired(required = false)
+    private MensageriaService mensageriaService;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(8))
             .build();
@@ -816,6 +820,9 @@ public class PluggyOpenFinanceService {
             }
         }
         cacheVisaoPorUsuario.clear();
+        if (mensageriaService != null) {
+            mensageriaService.notificarEventoPluggy(instituicao, evento);
+        }
     }
 
     public List<PluggyWebhookEventoDTO> listarUltimosWebhooks() {
