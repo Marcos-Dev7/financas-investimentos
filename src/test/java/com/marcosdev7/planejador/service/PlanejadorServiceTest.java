@@ -108,6 +108,27 @@ class PlanejadorServiceTest {
     }
 
     @Test
+    @DisplayName("Deve editar meta financeira existente preservando BigDecimal e recalculando prazo")
+    void deveAtualizarMetaExistenteComBigDecimal() {
+        MetaFinanceira meta = new MetaFinanceira(usuario, "MOTO", new BigDecimal("34.00"), new BigDecimal("50.00"), new BigDecimal("1000.00"));
+        when(metaRepository.findByIdAndUsuarioId(15L, 1L)).thenReturn(Optional.of(meta));
+        when(metaRepository.save(any(MetaFinanceira.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        MetaFinanceiraResponseDTO resp = planejadorService.atualizarMeta(15L, new MetaFinanceiraRequestDTO(
+                "MOTO",
+                new BigDecimal("34000.00"),
+                new BigDecimal("2000.00"),
+                new BigDecimal("1000.00")
+        ));
+
+        assertThat(resp.titulo()).isEqualTo("MOTO");
+        assertThat(resp.valorAlvo()).isEqualByComparingTo("34000.00");
+        assertThat(resp.valorAtual()).isEqualByComparingTo("2000.00");
+        assertThat(resp.concluida()).isFalse();
+        assertThat(resp.mesesEstimadosRestantes()).isEqualTo(32);
+    }
+
+    @Test
     @DisplayName("Deve projetar fluxo de caixa cruzando virada de ano")
     void deveProjetarProximosMesesCruzandoAno() {
         PlanejadorService serviceFixo = new PlanejadorService(orcamentoRepository, metaRepository, despesaRepository, saldoRepository, despesaService, saldoService) {

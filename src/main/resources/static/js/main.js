@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=4.9';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=4.9';
+} from './state.js?v=5.0';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=5.0';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -27,9 +27,11 @@ import {
     escapeHtml,
     fecharModalAcessivel,
     fecharSidebarMobile,
+    formatarValorInput,
     formatCurrency,
     inicializarModaisEConfirmacao,
     isoToBrDate,
+    parseValorMonetario,
     prenderFocoNoContenedor,
     renderizarAvatarElemento,
     renderizarBadgePagamento,
@@ -37,16 +39,16 @@ import {
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js?v=4.0';
+} from './ui.js?v=5.0';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js?v=4.0';
-import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=4.9';
-import { carregarInvestimentos, inicializarInvestimentos } from './investimentos.js?v=4.9';
+} from './reactbits.js?v=5.0';
+import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=5.0';
+import { carregarInvestimentos, inicializarInvestimentos } from './investimentos.js?v=5.0';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -90,6 +92,7 @@ function atualizarDadosUsuarioNaTela() {
 
     const isPro = String(state.user.plano || 'FREE').toUpperCase() === 'PRO';
     document.getElementById('sidebarBadgePro')?.classList.toggle('hidden', !isPro);
+    document.getElementById('perfilBadgePro')?.classList.toggle('hidden', !isPro);
     document.getElementById('navInvestimentosBtn')?.classList.toggle('hidden', !isPro);
     document.getElementById('mobileNavInvestimentosBtn')?.classList.toggle('hidden', !isPro);
 }
@@ -400,6 +403,7 @@ function limparSessao() {
     document.getElementById('navInvestimentosBtn')?.classList.add('hidden');
     document.getElementById('mobileNavInvestimentosBtn')?.classList.add('hidden');
     document.getElementById('sidebarBadgePro')?.classList.add('hidden');
+    document.getElementById('perfilBadgePro')?.classList.add('hidden');
     fecharSidebarMobile();
     fecharSheetAuthMobile();
     mostrarTelaAuth('login');
@@ -1156,7 +1160,7 @@ function atualizarPreviaParcelamentoCampos({
     if (total > 1) {
         chkFixa.checked = false;
         chkFixa.disabled = true;
-        const valor = Number(document.getElementById(valorId)?.value || 0);
+        const valor = parseValorMonetario(document.getElementById(valorId)?.value);
         const mesInicio = document.getElementById(mesId)?.value || state.mesAtual;
         const anoInicio = Number(document.getElementById(anoId)?.value || state.anoAtual);
         const idxInicio = Math.max(0, MESES.indexOf(mesInicio));
@@ -1209,7 +1213,7 @@ function abrirEditarDespesa(id) {
     document.getElementById('modalDespesaTitulo').textContent = 'Editar Despesa';
     document.getElementById('despesaId').value = d.id;
     document.getElementById('despesaDescricao').value = d.descricao;
-    document.getElementById('despesaValor').value = d.valor;
+    document.getElementById('despesaValor').value = formatarValorInput(d.valor);
     document.getElementById('despesaDataVencimento').value = brToIsoDate(d.dataVencimento);
     document.getElementById('despesaMes').value = (d.mes || state.mesAtual).toLowerCase();
     document.getElementById('despesaAno').value = d.ano || state.anoAtual;
@@ -1271,7 +1275,7 @@ function abrirEditarSaldo(id) {
     document.getElementById('modalSaldoTitulo').textContent = 'Editar Receita';
     document.getElementById('saldoId').value = s.id;
     document.getElementById('saldoDescricao').value = s.descricao;
-    document.getElementById('saldoValor').value = s.valor;
+    document.getElementById('saldoValor').value = formatarValorInput(s.valor);
     document.getElementById('saldoMes').value = (s.mes || state.mesAtual).toLowerCase();
     document.getElementById('saldoAno').value = s.ano;
     const chkFixa = document.getElementById('saldoIsFixa');
@@ -1298,7 +1302,7 @@ function abrirAjustarPreviaSaldo(descricao, valor, mes, ano) {
     document.getElementById('modalSaldoTitulo').textContent = 'Ajustar Receita Fixa no Mês';
     document.getElementById('saldoId').value = '';
     document.getElementById('saldoDescricao').value = descricao;
-    document.getElementById('saldoValor').value = valor;
+    document.getElementById('saldoValor').value = formatarValorInput(valor);
     document.getElementById('saldoMes').value = (mes || state.mesAtual).toLowerCase();
     document.getElementById('saldoAno').value = ano || state.anoAtual;
     const chkFixa = document.getElementById('saldoIsFixa');
@@ -2328,10 +2332,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('formDespesa')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const id = document.getElementById('despesaId').value;
+        const valor = parseValorMonetario(document.getElementById('despesaValor').value);
+        if (!Number.isFinite(valor) || valor <= 0) {
+            showToast('Informe um valor válido maior que zero (ex.: 150,00 ou 1.500,00).', 'error');
+            document.getElementById('despesaValor')?.focus();
+            return;
+        }
         const totalParcelas = id ? 1 : Math.max(1, Number(document.getElementById('despesaTotalParcelas').value || 1));
         const payload = {
             descricao: document.getElementById('despesaDescricao').value.trim(),
-            valor: Number(document.getElementById('despesaValor').value),
+            valor,
             mes: document.getElementById('despesaMes').value,
             ano: Number(document.getElementById('despesaAno').value),
             dataVencimento: isoToBrDate(document.getElementById('despesaDataVencimento').value),
@@ -2385,13 +2395,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('formSaldo')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const id = document.getElementById('saldoId').value;
+        const valor = parseValorMonetario(document.getElementById('saldoValor').value);
+        if (!Number.isFinite(valor) || valor <= 0) {
+            showToast('Informe um valor válido maior que zero (ex.: 3.500,00).', 'error');
+            document.getElementById('saldoValor')?.focus();
+            return;
+        }
         const wrapParcelasOculto = document.getElementById('grupoSaldoParcelamentoWrap')?.classList.contains('hidden');
         const totalParcelas = wrapParcelasOculto
             ? 1
             : Math.max(1, Number(document.getElementById('saldoTotalParcelas').value || 1));
         const payload = {
             descricao: document.getElementById('saldoDescricao').value.trim(),
-            valor: Number(document.getElementById('saldoValor').value),
+            valor,
             mes: document.getElementById('saldoMes').value,
             ano: Number(document.getElementById('saldoAno').value),
             isFixa: document.getElementById('saldoIsFixa').checked,

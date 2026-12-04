@@ -1,13 +1,15 @@
-import { MESES_LABEL, state } from './state.js?v=4.9';
-import { apiFetch } from './api.js?v=4.9';
+import { MESES_LABEL, state } from './state.js?v=5.0';
+import { apiFetch } from './api.js?v=5.0';
 import {
     ICON_SVG,
     confirmarAcaoDestrutiva,
     escapeHtml,
+    formatarValorInput,
     formatCurrency,
     isoToBrDate,
+    parseValorMonetario,
     showToast
-} from './ui.js?v=4.0';
+} from './ui.js?v=5.0';
 
 let onDadosImportadosCallback = null;
 let previewItensAtual = [];
@@ -16,6 +18,19 @@ let subAbaAtual = 'orcamento';
 let horizonteProjecao = 6;
 let pluggyInicializado = false;
 let pluggyInvestimentosCache = [];
+let metasCache = [];
+
+function sairModoEdicaoMeta() {
+    const form = document.getElementById('formNovaMeta');
+    form?.reset();
+    const editIdEl = document.getElementById('metaEditandoId');
+    if (editIdEl) editIdEl.value = '';
+    const valorAtualEl = document.getElementById('metaValorAtualInput');
+    if (valorAtualEl) valorAtualEl.value = '0,00';
+    const btnSubmit = document.getElementById('btnSubmitMeta');
+    if (btnSubmit) btnSubmit.textContent = 'Criar Meta';
+    document.getElementById('btnCancelarEdicaoMeta')?.classList.add('hidden');
+}
 
 export function inicializarPlanejador(onDadosImportados) {
     onDadosImportadosCallback = onDadosImportados;
@@ -30,7 +45,12 @@ export function inicializarPlanejador(onDadosImportados) {
     document.getElementById('formOrcamentoCategoria')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const categoria = document.getElementById('orcamentoCategoriaInput').value.trim();
-        const limiteValor = Number(document.getElementById('orcamentoLimiteInput').value);
+        const limiteValor = parseValorMonetario(document.getElementById('orcamentoLimiteInput').value);
+        if (!Number.isFinite(limiteValor) || limiteValor <= 0) {
+            showToast('Informe um limite mensal válido maior que zero (ex.: 1.200,00).', 'error');
+            document.getElementById('orcamentoLimiteInput')?.focus();
+            return;
+        }
         try {
             await apiFetch('/planejador/orcamentos', {
                 method: 'POST',
@@ -63,20 +83,49 @@ export function inicializarPlanejador(onDadosImportados) {
         }
     });
 
+    document.getElementById('btnCancelarEdicaoMeta')?.addEventListener('click', () => {
+        sairModoEdicaoMeta();
+    });
+
     document.getElementById('formNovaMeta')?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        const editId = document.getElementById('metaEditandoId')?.value;
+        const titulo = document.getElementById('metaTituloInput').value.trim();
+        const valorAlvo = parseValorMonetario(document.getElementById('metaValorAlvoInput').value);
+        const valorAtual = parseValorMonetario(document.getElementById('metaValorAtualInput').value || '0');
+        const aporteMensalDesejado = parseValorMonetario(document.getElementById('metaAporteMensalInput').value || '0');
+
+        if (!Number.isFinite(valorAlvo) || valorAlvo <= 0) {
+            showToast('Informe um valor alvo válido maior que zero (ex.: 34.000,00).', 'error');
+            document.getElementById('metaValorAlvoInput')?.focus();
+            return;
+        }
+        if (!Number.isFinite(valorAtual) || valorAtual < 0 || !Number.isFinite(aporteMensalDesejado) || aporteMensalDesejado < 0) {
+            showToast('Verifique os valores informados para a meta.', 'error');
+            return;
+        }
+
         try {
-            await apiFetch('/planejador/metas', {
-                method: 'POST',
-                body: JSON.stringify({
-                    titulo: document.getElementById('metaTituloInput').value.trim(),
-                    valorAlvo: Number(document.getElementById('metaValorAlvoInput').value),
-                    valorAtual: Number(document.getElementById('metaValorAtualInput').value || 0),
-                    aporteMensalDesejado: Number(document.getElementById('metaAporteMensalInput').value || 0)
-                })
+            const payload = JSON.stringify({
+                titulo,
+                valorAlvo,
+                valorAtual,
+                aporteMensalDesejado
             });
-            document.getElementById('formNovaMeta').reset();
-            showToast('Meta financeira criada.');
+            if (editId) {
+                await apiFetch(`/planejador/metas/${editId}`, {
+                    method: 'PUT',
+                    body: payload
+                });
+                showToast('Meta financeira atualizada!');
+            } else {
+                await apiFetch('/planejador/metas', {
+                    method: 'POST',
+                    body: payload
+                });
+                showToast('Meta financeira criada.');
+            }
+            sairModoEdicaoMeta();
             await carregarMetas();
         } catch (err) {
             showToast(err.message, 'error');
@@ -91,7 +140,7 @@ export function inicializarPlanejador(onDadosImportados) {
 
         if (btn.dataset.action === 'aportar-meta') {
             const input = btn.closest('.goal-card')?.querySelector('input[data-aporte-input]');
-            const valor = Number(input?.value || 0);
+            const valor = parseValorMonetario(input?.value);
             if (!Number.isFinite(valor) || valor <= 0) {
                 showToast('Informe um valor positivo para o aporte.', 'error');
                 input?.focus();
@@ -107,6 +156,23 @@ export function inicializarPlanejador(onDadosImportados) {
             } catch (err) {
                 showToast(err.message, 'error');
             }
+        } else if (btn.dataset.action === 'editar-meta') {
+            const meta = metasCache.find(item => item.id === id);
+            if (!meta) return;
+            document.getElementById('metaEditandoId').value = String(meta.id);
+            document.getElementById('metaTituloInput').value = meta.titulo || '';
+            document.getElementById('metaValorAlvoInput').value = formatarValorInput(meta.valorAlvo);
+            document.getElementById('metaValorAtualInput').value = formatarValorInput(meta.valorAtual || 0);
+            document.getElementById('metaAporteMensalInput').value = Number(meta.aporteMensalDesejado || 0) > 0
+                ? formatarValorInput(meta.aporteMensalDesejado)
+                : '';
+            const btnSubmit = document.getElementById('btnSubmitMeta');
+            if (btnSubmit) btnSubmit.textContent = 'Salvar Meta';
+            document.getElementById('btnCancelarEdicaoMeta')?.classList.remove('hidden');
+            const alvoInput = document.getElementById('metaValorAlvoInput');
+            alvoInput?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            alvoInput?.focus();
+            alvoInput?.select();
         } else if (btn.dataset.action === 'excluir-meta') {
             const ok = await confirmarAcaoDestrutiva(
                 'Excluir Meta',
@@ -116,6 +182,9 @@ export function inicializarPlanejador(onDadosImportados) {
             if (!ok) return;
             try {
                 await apiFetch(`/planejador/metas/${id}`, { method: 'DELETE' });
+                if (document.getElementById('metaEditandoId')?.value === String(id)) {
+                    sairModoEdicaoMeta();
+                }
                 showToast('Meta excluída.');
                 await carregarMetas();
             } catch (err) {
@@ -391,13 +460,14 @@ async function carregarResumoOrcamento() {
 async function carregarMetas() {
     try {
         const metas = await apiFetch('/planejador/metas');
+        metasCache = Array.isArray(metas) ? metas : [];
         const container = document.getElementById('listaMetasFinanceiras');
-        if (!Array.isArray(metas) || metas.length === 0) {
+        if (metasCache.length === 0) {
             container.innerHTML = '<div class="empty-state-sm">Nenhuma meta financeira cadastrada ainda. Crie sua Reserva de Emergência ou próximo objetivo.</div>';
             return;
         }
 
-        container.innerHTML = metas.map(m => {
+        container.innerHTML = metasCache.map(m => {
             const pct = Math.min(100, Math.round(Number(m.percentualConcluido || 0)));
             const prazoTxt = m.concluida
                 ? 'Meta atingida!'
@@ -419,11 +489,14 @@ async function carregarMetas() {
                     <div class="goal-card-actions">
                         ${!m.concluida ? `
                             <div class="goal-aporte-group">
-                                <input type="number" step="0.01" min="0.01" placeholder="Aporte (R$)" data-aporte-input aria-label="Valor do aporte em ${escapeHtml(m.titulo)}">
+                                <input type="text" inputmode="decimal" placeholder="Aporte (R$)" data-aporte-input aria-label="Valor do aporte em ${escapeHtml(m.titulo)}">
                                 <button type="button" class="btn btn-pay btn-sm" data-action="aportar-meta" data-id="${m.id}">+ Aportar</button>
                             </div>
                         ` : '<span></span>'}
-                        <button type="button" class="btn btn-danger-ghost btn-sm" data-action="excluir-meta" data-id="${m.id}" data-titulo="${escapeHtml(m.titulo)}">Excluir</button>
+                        <div class="action-group">
+                            <button type="button" class="btn btn-outline btn-sm" data-action="editar-meta" data-id="${m.id}">Editar</button>
+                            <button type="button" class="btn btn-danger-ghost btn-sm" data-action="excluir-meta" data-id="${m.id}" data-titulo="${escapeHtml(m.titulo)}">Excluir</button>
+                        </div>
                     </div>
                 </article>
             `;

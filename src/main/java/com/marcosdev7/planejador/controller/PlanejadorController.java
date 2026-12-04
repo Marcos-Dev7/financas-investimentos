@@ -57,6 +57,14 @@ public class PlanejadorController {
         return ResponseEntity.status(HttpStatus.CREATED).body(planejadorService.criarMeta(dto));
     }
 
+    @Operation(summary = "Atualiza os valores ou nome de uma meta financeira existente")
+    @PutMapping("/metas/{id}")
+    public ResponseEntity<MetaFinanceiraResponseDTO> atualizarMeta(
+            @PathVariable Long id,
+            @RequestBody @Valid MetaFinanceiraRequestDTO dto) {
+        return ResponseEntity.ok(planejadorService.atualizarMeta(id, dto));
+    }
+
     @Operation(summary = "Registra um aporte em uma meta")
     @PostMapping("/metas/{id}/aportar")
     public ResponseEntity<MetaFinanceiraResponseDTO> aportarMeta(

@@ -1,17 +1,17 @@
-import { state } from './state.js?v=4.9';
-import { apiFetch } from './api.js?v=4.9';
-import { escapeHtml, formatCurrency, showToast } from './ui.js?v=4.9';
+import { state } from './state.js?v=5.0';
+import { apiFetch } from './api.js?v=5.0';
+import { escapeHtml, formatarValorInput, formatCurrency, parseValorMonetario, showToast } from './ui.js?v=5.0';
 
 let ultimoResumoInvestimentos = null;
 
 export function inicializarInvestimentos() {
     document.getElementById('btnAtualizarInvestimentos')?.addEventListener('click', () => {
-        const val = Number(document.getElementById('inputAporteMensal')?.value || 0);
-        carregarInvestimentos(val > 0 ? val : null);
+        const val = parseValorMonetario(document.getElementById('inputAporteMensal')?.value);
+        carregarInvestimentos(Number.isFinite(val) && val > 0 ? val : null);
     });
 
     document.getElementById('btnSimularAporte')?.addEventListener('click', () => {
-        const val = Number(document.getElementById('inputAporteMensal')?.value || 0);
+        const val = parseValorMonetario(document.getElementById('inputAporteMensal')?.value);
         if (!Number.isFinite(val) || val <= 0) {
             showToast('Informe um valor positivo para simular o aporte do mês.', 'error');
             return;
@@ -26,7 +26,7 @@ export function inicializarInvestimentos() {
             return;
         }
         const input = document.getElementById('inputAporteMensal');
-        if (input) input.value = sobra.toFixed(2);
+        if (input) input.value = formatarValorInput(sobra);
         carregarInvestimentos(sobra);
     });
 
@@ -104,7 +104,7 @@ function renderizarCarteiraInvestimentos(d) {
 
     const inputAporte = document.getElementById('inputAporteMensal');
     if (inputAporte && !inputAporte.value && d.aporteConsiderado) {
-        inputAporte.value = Number(d.aporteConsiderado).toFixed(2);
+        inputAporte.value = formatarValorInput(d.aporteConsiderado);
     }
 
     document.getElementById('estMesesReserva').value = d.mesesReserva ?? 6;

@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=4.9">
-    <link rel="stylesheet" href="/css/layout.css?v=4.9">
-    <link rel="stylesheet" href="/css/components.css?v=4.9">
-    <link rel="stylesheet" href="/css/reactbits.css?v=4.9">
+    <link rel="stylesheet" href="/css/tokens.css?v=5.0">
+    <link rel="stylesheet" href="/css/layout.css?v=5.0">
+    <link rel="stylesheet" href="/css/components.css?v=5.0">
+    <link rel="stylesheet" href="/css/reactbits.css?v=5.0">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -409,11 +409,11 @@
                             <img id="userAvatarImg" src="" alt="" class="avatar-img hidden">
                         </div>
                         <div class="user-info">
-                            <div class="action-group">
-                                <strong id="userNameDisplay">Usuário</strong>
+                            <strong id="userNameDisplay">Usuário</strong>
+                            <div class="user-subline">
                                 <span class="badge-pro hidden" id="sidebarBadgePro">PRO</span>
+                                <span id="userEmailDisplay">email@dominio.com</span>
                             </div>
-                            <span id="userEmailDisplay">email@dominio.com</span>
                         </div>
                     </button>
                     <button type="button" class="btn btn-danger-ghost btn-sm" id="btnLogout">Sair</button>
@@ -813,7 +813,10 @@
                                         </div>
                                     </div>
                                     <div class="account-hero-meta">
-                                        <h3 id="perfilNomeHeader">Nome do Usuário</h3>
+                                        <div class="account-hero-title-row">
+                                            <h3 id="perfilNomeHeader">Nome do Usuário</h3>
+                                            <span class="badge-pro hidden" id="perfilBadgePro">PRO</span>
+                                        </div>
                                         <p class="panel-subtitle" id="perfilEmailHeader">email@dominio.com</p>
                                     </div>
                                 </div>
@@ -1150,7 +1153,7 @@
                             </div>
                             <div class="form-group">
                                 <label for="orcamentoLimiteInput">Limite mensal (R$) *</label>
-                                <input type="number" id="orcamentoLimiteInput" required min="1" step="0.01" placeholder="1200.00">
+                                <input type="text" inputmode="decimal" id="orcamentoLimiteInput" required placeholder="Ex.: 1.200,00">
                             </div>
                             <button type="submit" class="btn btn-primary">Salvar Teto</button>
                         </form>
@@ -1170,23 +1173,27 @@
                         </div>
 
                         <form id="formNovaMeta" class="planner-goal-form">
+                            <input type="hidden" id="metaEditandoId">
                             <div class="form-group">
                                 <label for="metaTituloInput">Nome da meta *</label>
                                 <input type="text" id="metaTituloInput" required minlength="2" maxlength="80" placeholder="Ex.: Reserva de Emergência">
                             </div>
                             <div class="form-group">
                                 <label for="metaValorAlvoInput">Valor alvo (R$) *</label>
-                                <input type="number" id="metaValorAlvoInput" required min="1" step="0.01" placeholder="15000.00">
+                                <input type="text" inputmode="decimal" id="metaValorAlvoInput" required placeholder="Ex.: 34.000,00">
                             </div>
                             <div class="form-group">
                                 <label for="metaValorAtualInput">Já guardado (R$)</label>
-                                <input type="number" id="metaValorAtualInput" min="0" step="0.01" value="0">
+                                <input type="text" inputmode="decimal" id="metaValorAtualInput" value="0,00" placeholder="0,00">
                             </div>
                             <div class="form-group">
                                 <label for="metaAporteMensalInput">Aporte mensal (R$)</label>
-                                <input type="number" id="metaAporteMensalInput" min="0" step="0.01" placeholder="500.00">
+                                <input type="text" inputmode="decimal" id="metaAporteMensalInput" placeholder="Ex.: 1.000,00">
                             </div>
-                            <button type="submit" class="btn btn-primary">Criar Meta</button>
+                            <div class="planner-goal-actions">
+                                <button type="submit" class="btn btn-primary" id="btnSubmitMeta">Criar Meta</button>
+                                <button type="button" class="btn btn-outline hidden" id="btnCancelarEdicaoMeta">Cancelar</button>
+                            </div>
                         </form>
 
                         <div id="listaMetasFinanceiras" class="goals-grid"></div>
@@ -1401,7 +1408,7 @@
                     <div class="inv-aporte-bar">
                         <div class="form-group">
                             <label for="inputAporteMensal">Quanto deseja aportar este mês (R$)</label>
-                            <input type="number" id="inputAporteMensal" min="1" step="0.01" placeholder="Ex.: 800.00">
+                            <input type="text" inputmode="decimal" id="inputAporteMensal" placeholder="Ex.: 800,00">
                         </div>
                         <button type="button" class="btn btn-outline" id="btnUsarSobraLivre">Usar minha Sobra Livre</button>
                         <button type="button" class="btn btn-pay" id="btnSimularAporte">Calcular Plano</button>
@@ -1455,14 +1462,12 @@
                                 <input type="number" id="estPctAcoes" min="0" max="100" required>
                             </div>
                         </div>
-                        <div class="form-row">
+                        <div class="inv-tickers-row">
                             <div class="form-group">
                                 <label for="estTickersMonitorados">Ativos B3 monitorados (separados por vírgula)</label>
                                 <input type="text" id="estTickersMonitorados" maxlength="300" placeholder="MXRF11,HGLG11,ITUB4,BBAS3,IVVB11">
                             </div>
-                            <div class="form-group" style="justify-content: flex-end;">
-                                <button type="submit" class="btn btn-primary" id="btnSalvarEstrategia">Salvar Estratégia</button>
-                            </div>
+                            <button type="submit" class="btn btn-primary" id="btnSalvarEstrategia">Salvar Estratégia</button>
                         </div>
                     </form>
                 </div>
@@ -1557,7 +1562,7 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label for="despesaValor">Valor (R$) *</label>
-                        <input type="number" id="despesaValor" required min="0.01" step="0.01" placeholder="0.00">
+                        <input type="text" inputmode="decimal" id="despesaValor" required placeholder="0,00">
                     </div>
 
                     <div class="form-group">
@@ -1646,7 +1651,7 @@
                 <div class="form-row">
                     <div class="form-group">
                         <label for="saldoValor">Valor (R$) *</label>
-                        <input type="number" id="saldoValor" required min="0.01" step="0.01" placeholder="0.00">
+                        <input type="text" inputmode="decimal" id="saldoValor" required placeholder="0,00">
                     </div>
 
                     <div class="form-group" id="grupoSaldoParcelamentoWrap">
@@ -1766,6 +1771,6 @@
 
     <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=4.9"></script>
+    <script type="module" src="/js/main.js?v=5.0"></script>
 </body>
 </html>

@@ -184,6 +184,20 @@ public class PlanejadorService {
     }
 
     @Transactional
+    public MetaFinanceiraResponseDTO atualizarMeta(Long id, MetaFinanceiraRequestDTO dto) {
+        Usuario usuario = exigirUsuarioAutenticado();
+        MetaFinanceira meta = metaRepository.findByIdAndUsuarioId(id, usuario.getId())
+                .orElseThrow();
+        meta.atualizarMeta(
+                dto.titulo(),
+                dto.valorAlvo(),
+                dto.valorAtual(),
+                dto.aporteMensalDesejado()
+        );
+        return paraMetaDTO(metaRepository.save(meta));
+    }
+
+    @Transactional
     public MetaFinanceiraResponseDTO registrarAporte(Long id, AporteMetaRequestDTO dto) {
         Usuario usuario = exigirUsuarioAutenticado();
         MetaFinanceira meta = metaRepository.findByIdAndUsuarioId(id, usuario.getId())

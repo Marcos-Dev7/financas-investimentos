@@ -18,6 +18,44 @@ export function formatCurrency(valor) {
     return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
+export function formatarValorInput(valor) {
+    const num = Number(valor || 0);
+    if (!Number.isFinite(num)) return '';
+    return num.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+export function parseValorMonetario(valorBruto) {
+    if (typeof valorBruto === 'number') {
+        return Number.isFinite(valorBruto) ? valorBruto : NaN;
+    }
+    let str = String(valorBruto ?? '').replace(/[R$\s\u00A0]/gi, '').trim();
+    if (!str) return 0;
+
+    const temPonto = str.includes('.');
+    const temVirgula = str.includes(',');
+
+    if (temPonto && temVirgula) {
+        if (str.lastIndexOf(',') > str.lastIndexOf('.')) {
+            str = str.replace(/\./g, '').replace(',', '.');
+        } else {
+            str = str.replace(/,/g, '');
+        }
+    } else if (temVirgula) {
+        const qtdVirgulas = (str.match(/,/g) || []).length;
+        str = qtdVirgulas > 1 ? str.replace(/,/g, '') : str.replace(',', '.');
+    } else if (temPonto) {
+        const qtdPontos = (str.match(/\./g) || []).length;
+        if (qtdPontos > 1 || /^-?\d{1,3}\.\d{3}$/.test(str)) {
+            str = str.replace(/\./g, '');
+        }
+    }
+
+    if (!/^-?\d+(\.\d+)?$/.test(str)) {
+        return NaN;
+    }
+    return Number(str);
+}
+
 export function brToIsoDate(brDate) {
     if (!brDate || !brDate.includes('/')) return brDate || '';
     const [d, m, y] = brDate.split('/');

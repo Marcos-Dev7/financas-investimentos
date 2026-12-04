@@ -579,12 +579,25 @@
     text-overflow: ellipsis;
 }
 
-.user-info span {
-    font-size: 0.75rem;
+.user-subline {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 0;
+    margin-top: 0.12rem;
+}
+
+.user-info #userEmailDisplay {
+    font-size: 0.72rem;
     color: var(--text-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.nav-link > .badge-pro {
+    margin-left: auto;
 }
 
 .sidebar-backdrop {

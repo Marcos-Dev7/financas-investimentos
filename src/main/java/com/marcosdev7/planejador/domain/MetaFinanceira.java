@@ -59,12 +59,15 @@ public class MetaFinanceira {
         }
     }
 
-    public void atualizarMeta(String titulo, BigDecimal valorAlvo, BigDecimal aporteMensalDesejado) {
+    public void atualizarMeta(String titulo, BigDecimal valorAlvo, BigDecimal valorAtual, BigDecimal aporteMensalDesejado) {
         if (titulo != null && !titulo.isBlank()) {
             this.titulo = titulo.trim();
         }
         if (valorAlvo != null) {
             this.valorAlvo = valorAlvo;
+        }
+        if (valorAtual != null) {
+            this.valorAtual = valorAtual;
         }
         if (aporteMensalDesejado != null) {
             this.aporteMensalDesejado = aporteMensalDesejado;
