@@ -318,7 +318,7 @@ export function inicializarPlanejador(onDadosImportados) {
         btn.disabled = true;
         btn.textContent = 'Conectando...';
         try {
-            const visao = await apiFetch('/openfinance/visao');
+            const visao = await apiFetch('/openfinance/visao?atualizar=true');
             const conexoes = visao?.conexoes || [];
             const contas = visao?.contas || [];
             const investimentos = visao?.investimentos || [];

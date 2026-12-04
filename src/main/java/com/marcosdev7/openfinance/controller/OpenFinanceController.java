@@ -32,8 +32,9 @@ public class OpenFinanceController {
 
     @Operation(summary = "Retorna visão consolidada das conexões, contas, cartões e investimentos no Meu Pluggy")
     @GetMapping("/visao")
-    public ResponseEntity<OpenFinanceVisaoDTO> visao() {
-        return ResponseEntity.ok(pluggyOpenFinanceService.obterVisaoCompleta());
+    public ResponseEntity<OpenFinanceVisaoDTO> visao(
+            @RequestParam(defaultValue = "false") boolean atualizar) {
+        return ResponseEntity.ok(pluggyOpenFinanceService.obterVisaoCompleta(atualizar));
     }
 
     @Operation(summary = "Lista as contas bancárias e cartões vinculados aos itens configurados no Meu Pluggy")

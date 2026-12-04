@@ -18,7 +18,10 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 @Slf4j
@@ -32,6 +35,11 @@ public class MercadoDadosService {
     );
     private static final DateTimeFormatter HORA_FMT = DateTimeFormatter.ofPattern("dd/MM HH:mm")
             .withZone(ZoneId.of("America/Sao_Paulo"));
+    private static final ExecutorService MERCADO_EXECUTOR = Executors.newFixedThreadPool(6, r -> {
+        Thread t = new Thread(r, "ff-mercado-http");
+        t.setDaemon(true);
+        return t;
+    });
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient = HttpClient.newBuilder()
@@ -48,9 +56,13 @@ public class MercadoDadosService {
             return entry.valor();
         }
 
-        BigDecimal selic = consultarUltimaSerieBcb(432);
-        BigDecimal cdi = consultarUltimaSerieBcb(4389);
-        BigDecimal ipca = consultarUltimaSerieBcb(433);
+        CompletableFuture<BigDecimal> selicFuture = CompletableFuture.supplyAsync(() -> consultarUltimaSerieBcb(432), MERCADO_EXECUTOR);
+        CompletableFuture<BigDecimal> cdiFuture = CompletableFuture.supplyAsync(() -> consultarUltimaSerieBcb(4389), MERCADO_EXECUTOR);
+        CompletableFuture<BigDecimal> ipcaFuture = CompletableFuture.supplyAsync(() -> consultarUltimaSerieBcb(433), MERCADO_EXECUTOR);
+
+        BigDecimal selic = selicFuture.join();
+        BigDecimal cdi = cdiFuture.join();
+        BigDecimal ipca = ipcaFuture.join();
         IndicadoresMercadoDTO dto = new IndicadoresMercadoDTO(
                 selic,
                 cdi,
@@ -64,14 +76,21 @@ public class MercadoDadosService {
     }
 
     public List<AtivoMercadoDTO> obterRadarMercado(List<String> tickers) {
+        List<String> limpos = sanitizarTickers(tickers);
+        List<CompletableFuture<AtivoMercadoDTO>> ativosFutures = limpos.stream()
+                .map(t -> CompletableFuture.supplyAsync(() -> consultarAtivoB3(t), MERCADO_EXECUTOR))
+                .toList();
+        CompletableFuture<List<AtivoMercadoDTO>> tesouroFuture =
+                CompletableFuture.supplyAsync(this::obterDestaquesTesouroDireto, MERCADO_EXECUTOR);
+
         List<AtivoMercadoDTO> lista = new ArrayList<>();
-        for (String ticker : sanitizarTickers(tickers)) {
-            AtivoMercadoDTO ativo = consultarAtivoB3(ticker);
+        for (CompletableFuture<AtivoMercadoDTO> future : ativosFutures) {
+            AtivoMercadoDTO ativo = future.join();
             if (ativo != null) {
                 lista.add(ativo);
             }
         }
-        lista.addAll(obterDestaquesTesouroDireto());
+        lista.addAll(tesouroFuture.join());
         return lista;
     }
 

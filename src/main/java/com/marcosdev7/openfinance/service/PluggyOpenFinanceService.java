@@ -41,7 +41,10 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 
 @Slf4j
@@ -52,9 +55,15 @@ public class PluggyOpenFinanceService {
     private static final String PLUGGY_API_BASE = "https://api.pluggy.ai";
     private static final Pattern UUID_PATTERN = Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
     private static final long TOKEN_CACHE_SEGUNDOS = 5_400L; // 90 min (Pluggy expira em 120 min)
+    private static final long VISAO_CACHE_TTL_SEGUNDOS = 300L; // 5 min (invalidado por webhook ou refresh manual)
     private static final long WEBHOOK_TOLERANCIA_SEGUNDOS = 300L;
     private static final int MAX_WEBHOOK_HISTORICO = 20;
     private static final DateTimeFormatter HORA_BR_FMT = DateTimeFormatter.ofPattern("dd/MM HH:mm:ss").withZone(ZoneId.of("America/Sao_Paulo"));
+    private static final ExecutorService PLUGGY_EXECUTOR = Executors.newFixedThreadPool(4, r -> {
+        Thread t = new Thread(r, "ff-pluggy-http");
+        t.setDaemon(true);
+        return t;
+    });
 
     private final TransacaoImportadaRepository transacaoImportadaRepository;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -85,9 +94,26 @@ public class PluggyOpenFinanceService {
 
     private volatile String cachedApiKey;
     private volatile Instant cachedApiKeyExpiresAt = Instant.EPOCH;
+    private final Map<Long, CacheVisaoEntry> cacheVisaoPorUsuario = new ConcurrentHashMap<>();
     private final Map<String, String> cacheInstituicaoPorItem = new ConcurrentHashMap<>();
     private final Deque<PluggyWebhookEventoDTO> ultimosWebhooks = new ArrayDeque<>();
     private final Set<String> eventosWebhookProcessados = new LinkedHashSet<>();
+
+    private record CacheVisaoEntry(OpenFinanceVisaoDTO visao, Instant expiraEm) {
+        boolean expirado() {
+            return Instant.now().isAfter(expiraEm);
+        }
+    }
+
+    private record ResultadoItemPluggy(
+            ConexaoPluggyDTO conexao,
+            List<ContaPluggyDTO> contas,
+            List<InvestimentoPluggyDTO> investimentos,
+            BigDecimal saldoContas,
+            BigDecimal faturaCartoes,
+            BigDecimal limiteDisponivel,
+            BigDecimal investido
+    ) {}
 
     public OpenFinanceStatusDTO obterStatus() {
         Usuario usuario = exigirUsuarioAutenticado();
@@ -98,8 +124,19 @@ public class PluggyOpenFinanceService {
     }
 
     public OpenFinanceVisaoDTO obterVisaoCompleta() {
+        return obterVisaoCompleta(false);
+    }
+
+    public OpenFinanceVisaoDTO obterVisaoCompleta(boolean forcarAtualizacao) {
         Usuario usuario = exigirUsuarioAutenticado();
         exigirAcessoAutorizado(usuario);
+
+        if (!forcarAtualizacao && usuario.getId() != null) {
+            CacheVisaoEntry cached = cacheVisaoPorUsuario.get(usuario.getId());
+            if (cached != null && !cached.expirado()) {
+                return cached.visao();
+            }
+        }
 
         List<String> itemIds = listarItemIdsConfigurados();
         if (itemIds.isEmpty()) {
@@ -107,6 +144,10 @@ public class PluggyOpenFinanceService {
         }
 
         String apiKey = obterApiKeyPluggy();
+        List<CompletableFuture<ResultadoItemPluggy>> futures = itemIds.stream()
+                .map(itemId -> CompletableFuture.supplyAsync(() -> consultarItemCompleto(itemId, apiKey), PLUGGY_EXECUTOR))
+                .toList();
+
         List<ConexaoPluggyDTO> conexoes = new ArrayList<>();
         List<ContaPluggyDTO> contas = new ArrayList<>();
         List<InvestimentoPluggyDTO> investimentos = new ArrayList<>();
@@ -116,145 +157,15 @@ public class PluggyOpenFinanceService {
         BigDecimal totalLimiteDisponivel = BigDecimal.ZERO;
         BigDecimal totalInvestido = BigDecimal.ZERO;
 
-        for (String itemId : itemIds) {
-            String connectorNome = "";
-            String status = "DESCONHECIDO";
-            String executionStatus = "";
-            String ultimoSync = "";
-            String detalheErro = null;
-            List<ContaPluggyDTO> contasDoItem = new ArrayList<>();
-            List<InvestimentoPluggyDTO> investimentosDoItem = new ArrayList<>();
-            List<String> pistasBanco = new ArrayList<>();
-
-            try {
-                JsonNode itemNode = executarGetPluggyOpcional("/items/" + itemId, apiKey);
-                if (itemNode != null) {
-                    connectorNome = itemNode.path("connector").path("name").asText("").trim();
-                    if (!connectorNome.isBlank()) {
-                        pistasBanco.add(connectorNome);
-                    }
-                    status = itemNode.path("status").asText("DESCONHECIDO");
-                    executionStatus = itemNode.path("executionStatus").asText("");
-                    String updRaw = itemNode.path("lastUpdatedAt").asText("");
-                    ultimoSync = updRaw.length() >= 10 ? updRaw.substring(0, 10) : "";
-                    String errMsg = itemNode.path("error").path("message").asText("").trim();
-                    if (!errMsg.isBlank()) {
-                        detalheErro = ExtratoImportadorService.sanitizarDescricao(errMsg);
-                    }
-                }
-
-                JsonNode accRoot = executarGetPluggy("/accounts?itemId=" + itemId, apiKey);
-                JsonNode accResults = accRoot.path("results");
-                if (accResults.isArray()) {
-                    for (JsonNode acc : accResults) {
-                        String accId = acc.path("id").asText("");
-                        if (!UUID_PATTERN.matcher(accId).matches()) {
-                            continue;
-                        }
-                        String instAcc = acc.path("bankData").path("institutionName").asText("").trim();
-                        if (!instAcc.isBlank()) pistasBanco.add(instAcc);
-                        String rawName = acc.path("name").asText("").trim();
-                        String rawMarketing = acc.path("marketingName").asText("").trim();
-                        if (!rawName.isBlank()) pistasBanco.add(rawName);
-                        if (!rawMarketing.isBlank()) pistasBanco.add(rawMarketing);
-
-                        String nomeBruto = !rawMarketing.isBlank() ? rawMarketing : (!rawName.isBlank() ? rawName : "Conta");
-                        String nome = ExtratoImportadorService.sanitizarDescricao(nomeBruto);
-                        String tipo = acc.path("type").asText("BANK");
-                        String subtipo = acc.path("subtype").asText("");
-                        BigDecimal saldo = acc.hasNonNull("balance") ? acc.get("balance").decimalValue() : BigDecimal.ZERO;
-
-                        JsonNode creditData = acc.path("creditData");
-                        BigDecimal limiteCredito = creditData.hasNonNull("creditLimit") ? creditData.get("creditLimit").decimalValue() : null;
-                        BigDecimal limiteDisp = creditData.hasNonNull("availableCreditLimit") ? creditData.get("availableCreditLimit").decimalValue() : null;
-                        LocalDate vencFatura = parsearDataSegura(creditData.path("balanceDueDate").asText(""), null);
-
-                        if ("CREDIT".equalsIgnoreCase(tipo)) {
-                            totalFaturaCartoes = totalFaturaCartoes.add(saldo.abs());
-                            if (limiteDisp != null) {
-                                totalLimiteDisponivel = totalLimiteDisponivel.add(limiteDisp);
-                            }
-                        } else {
-                            totalSaldoContas = totalSaldoContas.add(saldo);
-                        }
-
-                        contasDoItem.add(new ContaPluggyDTO(accId, nome, tipo, subtipo, saldo, null, limiteCredito, limiteDisp, vencFatura));
-                    }
-                }
-
-                JsonNode invRoot = executarGetPluggyOpcional("/investments?itemId=" + itemId, apiKey);
-                JsonNode invResults = invRoot != null ? invRoot.path("results") : null;
-                if (invResults != null && invResults.isArray()) {
-                    for (JsonNode inv : invResults) {
-                        String invId = inv.path("id").asText("");
-                        if (invId.isBlank()) {
-                            continue;
-                        }
-                        String instInv = inv.path("institution").path("name").asText("").trim();
-                        String issuerInv = inv.path("issuer").asText("").trim();
-                        if (!instInv.isBlank()) pistasBanco.add(instInv);
-                        if (!issuerInv.isBlank()) pistasBanco.add(issuerInv);
-
-                        String nomeInv = ExtratoImportadorService.sanitizarDescricao(inv.path("name").asText("Investimento"));
-                        pistasBanco.add(nomeInv);
-                        String tipoInv = inv.path("type").asText("FIXED_INCOME");
-                        String subtipoInv = inv.path("subtype").asText("");
-                        BigDecimal saldoInv = inv.hasNonNull("balance") ? inv.get("balance").decimalValue() : BigDecimal.ZERO;
-                        BigDecimal rendimento = inv.hasNonNull("amountProfit") ? inv.get("amountProfit").decimalValue() : null;
-                        BigDecimal taxaAnual = inv.hasNonNull("annualRate") ? inv.get("annualRate").decimalValue() : null;
-                        LocalDate vencInv = parsearDataSegura(inv.path("dueDate").asText(""), null);
-
-                        totalInvestido = totalInvestido.add(saldoInv);
-                        investimentosDoItem.add(new InvestimentoPluggyDTO(invId, nomeInv, tipoInv, subtipoInv, null, saldoInv, rendimento, taxaAnual, vencInv));
-                    }
-                }
-            } catch (PluggyIntegrationException e) {
-                status = "ERRO";
-                detalheErro = e.getMessage();
-                log.warn("Falha parcial ao consultar item Pluggy {}: {}", itemId, e.getMessage());
-            }
-
-            String instituicaoReal = resolverInstituicaoReal(connectorNome, pistasBanco);
-            cacheInstituicaoPorItem.put(itemId, instituicaoReal);
-
-            for (ContaPluggyDTO c : contasDoItem) {
-                String nomeContaLimpo = limparNomeConta(c.nome(), instituicaoReal, c.tipo());
-                contas.add(new ContaPluggyDTO(
-                        c.id(),
-                        nomeContaLimpo,
-                        c.tipo(),
-                        c.subtipo(),
-                        c.saldo(),
-                        instituicaoReal,
-                        c.limiteCredito(),
-                        c.limiteDisponivel(),
-                        c.vencimentoFatura()
-                ));
-            }
-            for (InvestimentoPluggyDTO inv : investimentosDoItem) {
-                investimentos.add(new InvestimentoPluggyDTO(
-                        inv.id(),
-                        inv.nome(),
-                        inv.tipo(),
-                        inv.subtipo(),
-                        instituicaoReal,
-                        inv.saldo(),
-                        inv.rendimento(),
-                        inv.taxaAnual(),
-                        inv.vencimento()
-                ));
-            }
-
-            conexoes.add(new ConexaoPluggyDTO(
-                    itemId,
-                    instituicaoReal,
-                    status,
-                    executionStatus,
-                    ultimoSync,
-                    contasDoItem.size(),
-                    investimentosDoItem.size(),
-                    detalheErro
-            ));
+        for (CompletableFuture<ResultadoItemPluggy> future : futures) {
+            ResultadoItemPluggy r = future.join();
+            conexoes.add(r.conexao());
+            contas.addAll(r.contas());
+            investimentos.addAll(r.investimentos());
+            totalSaldoContas = totalSaldoContas.add(r.saldoContas());
+            totalFaturaCartoes = totalFaturaCartoes.add(r.faturaCartoes());
+            totalLimiteDisponivel = totalLimiteDisponivel.add(r.limiteDisponivel());
+            totalInvestido = totalInvestido.add(r.investido());
         }
 
         investimentos.sort(Comparator.comparing(
@@ -262,7 +173,7 @@ public class PluggyOpenFinanceService {
                 Comparator.nullsLast(Comparator.reverseOrder())
         ));
 
-        return new OpenFinanceVisaoDTO(
+        OpenFinanceVisaoDTO visao = new OpenFinanceVisaoDTO(
                 conexoes,
                 contas,
                 investimentos,
@@ -271,6 +182,166 @@ public class PluggyOpenFinanceService {
                 totalLimiteDisponivel,
                 totalInvestido,
                 listarUltimosWebhooks()
+        );
+        if (usuario.getId() != null) {
+            cacheVisaoPorUsuario.put(usuario.getId(), new CacheVisaoEntry(visao, Instant.now().plusSeconds(VISAO_CACHE_TTL_SEGUNDOS)));
+        }
+        return visao;
+    }
+
+    private ResultadoItemPluggy consultarItemCompleto(String itemId, String apiKey) {
+        String connectorNome = "";
+        String status = "DESCONHECIDO";
+        String executionStatus = "";
+        String ultimoSync = "";
+        String detalheErro = null;
+        List<ContaPluggyDTO> contasDoItem = new ArrayList<>();
+        List<InvestimentoPluggyDTO> investimentosDoItem = new ArrayList<>();
+        List<String> pistasBanco = new ArrayList<>();
+
+        BigDecimal totalSaldoContas = BigDecimal.ZERO;
+        BigDecimal totalFaturaCartoes = BigDecimal.ZERO;
+        BigDecimal totalLimiteDisponivel = BigDecimal.ZERO;
+        BigDecimal totalInvestido = BigDecimal.ZERO;
+
+        try {
+            JsonNode itemNode = executarGetPluggyOpcional("/items/" + itemId, apiKey);
+            if (itemNode != null) {
+                connectorNome = itemNode.path("connector").path("name").asText("").trim();
+                if (!connectorNome.isBlank()) {
+                    pistasBanco.add(connectorNome);
+                }
+                status = itemNode.path("status").asText("DESCONHECIDO");
+                executionStatus = itemNode.path("executionStatus").asText("");
+                String updRaw = itemNode.path("lastUpdatedAt").asText("");
+                ultimoSync = updRaw.length() >= 10 ? updRaw.substring(0, 10) : "";
+                String errMsg = itemNode.path("error").path("message").asText("").trim();
+                if (!errMsg.isBlank()) {
+                    detalheErro = ExtratoImportadorService.sanitizarDescricao(errMsg);
+                }
+            }
+
+            JsonNode accRoot = executarGetPluggy("/accounts?itemId=" + itemId, apiKey);
+            JsonNode accResults = accRoot.path("results");
+            if (accResults.isArray()) {
+                for (JsonNode acc : accResults) {
+                    String accId = acc.path("id").asText("");
+                    if (!UUID_PATTERN.matcher(accId).matches()) {
+                        continue;
+                    }
+                    String instAcc = acc.path("bankData").path("institutionName").asText("").trim();
+                    if (!instAcc.isBlank()) pistasBanco.add(instAcc);
+                    String rawName = acc.path("name").asText("").trim();
+                    String rawMarketing = acc.path("marketingName").asText("").trim();
+                    if (!rawName.isBlank()) pistasBanco.add(rawName);
+                    if (!rawMarketing.isBlank()) pistasBanco.add(rawMarketing);
+
+                    String nomeBruto = !rawMarketing.isBlank() ? rawMarketing : (!rawName.isBlank() ? rawName : "Conta");
+                    String nome = ExtratoImportadorService.sanitizarDescricao(nomeBruto);
+                    String tipo = acc.path("type").asText("BANK");
+                    String subtipo = acc.path("subtype").asText("");
+                    BigDecimal saldo = acc.hasNonNull("balance") ? acc.get("balance").decimalValue() : BigDecimal.ZERO;
+
+                    JsonNode creditData = acc.path("creditData");
+                    BigDecimal limiteCredito = creditData.hasNonNull("creditLimit") ? creditData.get("creditLimit").decimalValue() : null;
+                    BigDecimal limiteDisp = creditData.hasNonNull("availableCreditLimit") ? creditData.get("availableCreditLimit").decimalValue() : null;
+                    LocalDate vencFatura = parsearDataSegura(creditData.path("balanceDueDate").asText(""), null);
+
+                    if ("CREDIT".equalsIgnoreCase(tipo)) {
+                        totalFaturaCartoes = totalFaturaCartoes.add(saldo.abs());
+                        if (limiteDisp != null) {
+                            totalLimiteDisponivel = totalLimiteDisponivel.add(limiteDisp);
+                        }
+                    } else {
+                        totalSaldoContas = totalSaldoContas.add(saldo);
+                    }
+
+                    contasDoItem.add(new ContaPluggyDTO(accId, nome, tipo, subtipo, saldo, null, limiteCredito, limiteDisp, vencFatura));
+                }
+            }
+
+            JsonNode invRoot = executarGetPluggyOpcional("/investments?itemId=" + itemId, apiKey);
+            JsonNode invResults = invRoot != null ? invRoot.path("results") : null;
+            if (invResults != null && invResults.isArray()) {
+                for (JsonNode inv : invResults) {
+                    String invId = inv.path("id").asText("");
+                    if (invId.isBlank()) {
+                        continue;
+                    }
+                    String instInv = inv.path("institution").path("name").asText("").trim();
+                    String issuerInv = inv.path("issuer").asText("").trim();
+                    if (!instInv.isBlank()) pistasBanco.add(instInv);
+                    if (!issuerInv.isBlank()) pistasBanco.add(issuerInv);
+
+                    String nomeInv = ExtratoImportadorService.sanitizarDescricao(inv.path("name").asText("Investimento"));
+                    pistasBanco.add(nomeInv);
+                    String tipoInv = inv.path("type").asText("FIXED_INCOME");
+                    String subtipoInv = inv.path("subtype").asText("");
+                    BigDecimal saldoInv = inv.hasNonNull("balance") ? inv.get("balance").decimalValue() : BigDecimal.ZERO;
+                    BigDecimal rendimento = inv.hasNonNull("amountProfit") ? inv.get("amountProfit").decimalValue() : null;
+                    BigDecimal taxaAnual = inv.hasNonNull("annualRate") ? inv.get("annualRate").decimalValue() : null;
+                    LocalDate vencInv = parsearDataSegura(inv.path("dueDate").asText(""), null);
+
+                    totalInvestido = totalInvestido.add(saldoInv);
+                    investimentosDoItem.add(new InvestimentoPluggyDTO(invId, nomeInv, tipoInv, subtipoInv, null, saldoInv, rendimento, taxaAnual, vencInv));
+                }
+            }
+        } catch (PluggyIntegrationException e) {
+            status = "ERRO";
+            detalheErro = e.getMessage();
+            log.warn("Falha parcial ao consultar item Pluggy {}: {}", itemId, e.getMessage());
+        }
+
+        String instituicaoReal = resolverInstituicaoReal(connectorNome, pistasBanco);
+        cacheInstituicaoPorItem.put(itemId, instituicaoReal);
+
+        List<ContaPluggyDTO> contasFinais = new ArrayList<>(contasDoItem.size());
+        for (ContaPluggyDTO c : contasDoItem) {
+            String nomeContaLimpo = limparNomeConta(c.nome(), instituicaoReal, c.tipo());
+            contasFinais.add(new ContaPluggyDTO(
+                    c.id(),
+                    nomeContaLimpo,
+                    c.tipo(),
+                    c.subtipo(),
+                    c.saldo(),
+                    instituicaoReal,
+                    c.limiteCredito(),
+                    c.limiteDisponivel(),
+                    c.vencimentoFatura()
+            ));
+        }
+        List<InvestimentoPluggyDTO> investimentosFinais = new ArrayList<>(investimentosDoItem.size());
+        for (InvestimentoPluggyDTO inv : investimentosDoItem) {
+            investimentosFinais.add(new InvestimentoPluggyDTO(
+                    inv.id(),
+                    inv.nome(),
+                    inv.tipo(),
+                    inv.subtipo(),
+                    instituicaoReal,
+                    inv.saldo(),
+                    inv.rendimento(),
+                    inv.taxaAnual(),
+                    inv.vencimento()
+            ));
+        }
+
+        return new ResultadoItemPluggy(
+                new ConexaoPluggyDTO(
+                        itemId,
+                        instituicaoReal,
+                        status,
+                        executionStatus,
+                        ultimoSync,
+                        contasDoItem.size(),
+                        investimentosDoItem.size(),
+                        detalheErro
+                ),
+                contasFinais,
+                investimentosFinais,
+                totalSaldoContas,
+                totalFaturaCartoes,
+                totalLimiteDisponivel,
+                totalInvestido
         );
     }
 
@@ -695,6 +766,7 @@ public class PluggyOpenFinanceService {
                 ultimosWebhooks.removeLast();
             }
         }
+        cacheVisaoPorUsuario.clear();
     }
 
     public List<PluggyWebhookEventoDTO> listarUltimosWebhooks() {

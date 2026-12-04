@@ -278,4 +278,55 @@ class PluggyOpenFinanceServiceTest {
         assertThat(spy.listarUltimosWebhooks().getFirst().evento()).isEqualTo("transactions/created");
         assertThat(spy.listarUltimosWebhooks().getFirst().instituicao()).isEqualTo("Nubank");
     }
+
+    @Test
+    @DisplayName("Deve usar cache de 5 minutos na visão Pluggy e invalidar automaticamente ao receber webhook")
+    void deveUsarCacheNaVisaoEInvalidarComWebhook() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        String itemNu = "11111111-1111-1111-1111-111111111111";
+        java.util.concurrent.atomic.AtomicInteger chamadasApi = new java.util.concurrent.atomic.AtomicInteger(0);
+
+        PluggyOpenFinanceService spy = new PluggyOpenFinanceService(transacaoImportadaRepository) {
+            @Override
+            protected synchronized String obterApiKeyPluggy() {
+                return "fake-key";
+            }
+
+            @Override
+            protected JsonNode executarGetPluggy(String pathRelativo, String apiKey) {
+                chamadasApi.incrementAndGet();
+                try {
+                    if (pathRelativo.equals("/items/" + itemNu)) {
+                        return mapper.readTree("{\"status\":\"UPDATED\",\"connector\":{\"name\":\"Nubank\"}}");
+                    }
+                    if (pathRelativo.equals("/accounts?itemId=" + itemNu)) {
+                        return mapper.readTree("{\"results\":[]}");
+                    }
+                    return mapper.readTree("{\"results\":[]}");
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        };
+
+        ReflectionTestUtils.setField(spy, "pluggyClientId", "cid");
+        ReflectionTestUtils.setField(spy, "pluggyClientSecret", "csec");
+        ReflectionTestUtils.setField(spy, "pluggyAllowedEmail", "dono@financialfamily.com.br");
+        ReflectionTestUtils.setField(spy, "pluggyItemIdsRaw", itemNu);
+        ReflectionTestUtils.setField(spy, "pluggyWebhookSecret", "segredo-super-forte");
+
+        Usuario dono = new Usuario(1L, "Marcos", "dono@financialfamily.com.br", "hash");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(dono, null, dono.getAuthorities())
+        );
+
+        spy.obterVisaoCompleta();
+        int aposPrimeira = chamadasApi.get();
+        spy.obterVisaoCompleta();
+        assertThat(chamadasApi.get()).isEqualTo(aposPrimeira);
+
+        spy.processarWebhook("{\"event\":\"item/updated\",\"eventId\":\"evt-cache-1\",\"clientId\":\"cid\",\"itemId\":\"" + itemNu + "\"}", "segredo-super-forte", null);
+        spy.obterVisaoCompleta();
+        assertThat(chamadasApi.get()).isGreaterThan(aposPrimeira);
+    }
 }
