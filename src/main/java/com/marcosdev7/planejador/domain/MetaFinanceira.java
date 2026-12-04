@@ -37,15 +37,23 @@ public class MetaFinanceira {
     @Column(nullable = false)
     private Boolean concluida = false;
 
+    @Column(name = "vincular_reserva_cdb", nullable = false)
+    private Boolean vincularReservaCdb = false;
+
     @Column(name = "criado_em", nullable = false)
     private LocalDateTime criadoEm = LocalDateTime.now();
 
     public MetaFinanceira(Usuario usuario, String titulo, BigDecimal valorAlvo, BigDecimal valorAtual, BigDecimal aporteMensalDesejado) {
+        this(usuario, titulo, valorAlvo, valorAtual, aporteMensalDesejado, false);
+    }
+
+    public MetaFinanceira(Usuario usuario, String titulo, BigDecimal valorAlvo, BigDecimal valorAtual, BigDecimal aporteMensalDesejado, Boolean vincularReservaCdb) {
         this.usuario = usuario;
         this.titulo = titulo.trim();
         this.valorAlvo = valorAlvo;
         this.valorAtual = valorAtual != null ? valorAtual : BigDecimal.ZERO;
         this.aporteMensalDesejado = aporteMensalDesejado != null ? aporteMensalDesejado : BigDecimal.ZERO;
+        this.vincularReservaCdb = Boolean.TRUE.equals(vincularReservaCdb);
         this.concluida = this.valorAtual.compareTo(this.valorAlvo) >= 0;
     }
 
@@ -59,7 +67,7 @@ public class MetaFinanceira {
         }
     }
 
-    public void atualizarMeta(String titulo, BigDecimal valorAlvo, BigDecimal valorAtual, BigDecimal aporteMensalDesejado) {
+    public void atualizarMeta(String titulo, BigDecimal valorAlvo, BigDecimal valorAtual, BigDecimal aporteMensalDesejado, Boolean vincularReservaCdb) {
         if (titulo != null && !titulo.isBlank()) {
             this.titulo = titulo.trim();
         }
@@ -71,6 +79,9 @@ public class MetaFinanceira {
         }
         if (aporteMensalDesejado != null) {
             this.aporteMensalDesejado = aporteMensalDesejado;
+        }
+        if (vincularReservaCdb != null) {
+            this.vincularReservaCdb = vincularReservaCdb;
         }
         this.concluida = this.valorAtual.compareTo(this.valorAlvo) >= 0;
     }

@@ -9,10 +9,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=5.0">
-    <link rel="stylesheet" href="/css/layout.css?v=5.0">
-    <link rel="stylesheet" href="/css/components.css?v=5.0">
-    <link rel="stylesheet" href="/css/reactbits.css?v=5.0">
+    <link rel="stylesheet" href="/css/tokens.css?v=5.1">
+    <link rel="stylesheet" href="/css/layout.css?v=5.1">
+    <link rel="stylesheet" href="/css/components.css?v=5.1">
+    <link rel="stylesheet" href="/css/reactbits.css?v=5.1">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -818,6 +818,7 @@
                                             <span class="badge-pro hidden" id="perfilBadgePro">PRO</span>
                                         </div>
                                         <p class="panel-subtitle" id="perfilEmailHeader">email@dominio.com</p>
+                                        <button type="button" class="btn-link-inline" id="btnAbrirGuiaRapido">Reabrir Guia Rápido do sistema</button>
                                     </div>
                                 </div>
 
@@ -1194,6 +1195,10 @@
                                 <button type="submit" class="btn btn-primary" id="btnSubmitMeta">Criar Meta</button>
                                 <button type="button" class="btn btn-outline hidden" id="btnCancelarEdicaoMeta">Cancelar</button>
                             </div>
+                            <label class="checkbox-inline planner-goal-cdb-check">
+                                <input type="checkbox" id="metaVincularCdbCheck">
+                                <span>Vincular saldo real de CDB (Open Finance) automaticamente</span>
+                            </label>
                         </form>
 
                         <div id="listaMetasFinanceiras" class="goals-grid"></div>
@@ -1364,7 +1369,7 @@
                         <button type="button" class="btn btn-primary btn-sm" id="btnAtualizarInvestimentos">Atualizar Mercado &amp; Carteira</button>
                     </div>
 
-                    <div class="pluggy-kpis-grid">
+                    <div class="pluggy-kpis-grid pluggy-kpis-grid--5">
                         <div class="stat-card">
                             <span class="stat-label">Selic Meta</span>
                             <strong class="stat-value tabular" id="invSelicValor">--</strong>
@@ -1380,6 +1385,11 @@
                         <div class="stat-card">
                             <span class="stat-label">Carteira Monitorada</span>
                             <strong class="stat-value tabular text-healthy" id="invSaldoTotalValor">R$ 0,00</strong>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-label">Renda Passiva Est.</span>
+                            <strong class="stat-value tabular text-healthy" id="invRendaPassivaValor">R$ 0,00/mês</strong>
+                            <small class="stat-sub" id="invCoberturaFixosTexto">0% dos gastos fixos</small>
                         </div>
                     </div>
                 </div>
@@ -1420,9 +1430,11 @@
                     <div class="panel-header">
                         <div>
                             <h3>Alocação Atual vs Carteira-Alvo</h3>
-                            <p class="panel-subtitle">Ajuste seus percentuais ideais, meses de reserva e ativos B3 monitorados</p>
+                            <p class="panel-subtitle" id="invMetodoAtivoTexto">Escolha um perfil de risco ou ajuste seus percentuais ideais</p>
                         </div>
                     </div>
+
+                    <div id="invPerfisContainer" class="inv-profiles-grid"></div>
 
                     <div class="table-responsive" style="margin-bottom: var(--space-4);">
                         <table class="data-table">
@@ -1769,8 +1781,54 @@
         </div>
     </aside>
 
+    <div class="modal-backdrop hidden" id="modalGuiaBoasVindas">
+        <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="modalGuiaTitulo">
+            <div class="modal-header">
+                <div>
+                    <h3 id="modalGuiaTitulo">Bem-vindo ao FinancialFamily</h3>
+                    <p class="panel-subtitle">Resumo rápido do que cada área faz para você aproveitar o sistema desde o primeiro acesso</p>
+                </div>
+                <button type="button" class="btn-close" id="btnFecharGuiaBoasVindas" aria-label="Fechar guia rápido">&times;</button>
+            </div>
+            <div class="onboarding-cards-grid">
+                <article class="onboarding-card">
+                    <span class="onboarding-step">01</span>
+                    <h4>Painel Financeiro</h4>
+                    <p>Controle receitas (únicas, fixas ou parceladas), dê baixa nas despesas pagas e acompanhe sua <strong>sobra livre</strong> real do mês.</p>
+                </article>
+                <article class="onboarding-card">
+                    <span class="onboarding-step">02</span>
+                    <h4>Planejador &amp; Metas</h4>
+                    <p>Defina tetos por categoria com a regra 50/30/20, projete 12 meses e simule metas com <strong>juros compostos (CDI)</strong> e vínculo CDB.</p>
+                </article>
+                <article class="onboarding-card">
+                    <span class="onboarding-step">03</span>
+                    <h4>Extratos &amp; Open Finance</h4>
+                    <p>Importe faturas CSV, OFX ou PDF com detecção de duplicidades e conciliação automática de contas pendentes.</p>
+                </article>
+                <article class="onboarding-card">
+                    <span class="onboarding-step">04</span>
+                    <h4>Investimentos (PRO)</h4>
+                    <p>Escolha seu perfil (Conservador, Moderado ou Arrojado), acompanhe sua reserva em CDB, renda passiva estimada e onde aportar.</p>
+                </article>
+                <article class="onboarding-card">
+                    <span class="onboarding-step">05</span>
+                    <h4>Família</h4>
+                    <p>Convide membros para visualizar o orçamento consolidado da casa, decidindo individualmente se compartilha renda ou despesas.</p>
+                </article>
+            </div>
+            <div class="modal-footer modal-footer-between">
+                <label class="checkbox-inline">
+                    <input type="checkbox" id="chkNaoMostrarGuiaNovamente">
+                    <span>Não mostrar novamente ao abrir o site</span>
+                </label>
+                <button type="button" class="btn btn-primary" id="btnConcluirGuiaBoasVindas">Começar a usar</button>
+            </div>
+        </div>
+    </div>
+
     <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=5.0"></script>
+    <script type="module" src="/js/main.js?v=5.1"></script>
 </body>
 </html>

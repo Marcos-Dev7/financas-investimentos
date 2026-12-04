@@ -1,6 +1,6 @@
-import { state } from './state.js?v=5.0';
-import { apiFetch } from './api.js?v=5.0';
-import { escapeHtml, formatarValorInput, formatCurrency, parseValorMonetario, showToast } from './ui.js?v=5.0';
+import { state } from './state.js?v=5.1';
+import { apiFetch } from './api.js?v=5.1';
+import { escapeHtml, formatarValorInput, formatCurrency, parseValorMonetario, showToast } from './ui.js?v=5.1';
 
 let ultimoResumoInvestimentos = null;
 
@@ -33,6 +33,7 @@ export function inicializarInvestimentos() {
     document.getElementById('formEstrategiaCarteira')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const payload = {
+            perfilRisco: ultimoResumoInvestimentos?.perfilRisco || 'MODERADO',
             mesesReserva: Number(document.getElementById('estMesesReserva').value),
             pctLiquidez: Number(document.getElementById('estPctLiquidez').value),
             pctTesouro: Number(document.getElementById('estPctTesouro').value),
@@ -58,6 +59,25 @@ export function inicializarInvestimentos() {
             showToast(err.message, 'error');
         } finally {
             btn.disabled = false;
+        }
+    });
+
+    document.getElementById('invPerfisContainer')?.addEventListener('click', async (e) => {
+        const card = e.target.closest('button[data-perfil-risco]');
+        if (!card) return;
+        const perfil = card.dataset.perfilRisco;
+        if (!perfil) return;
+        card.disabled = true;
+        try {
+            const dados = await apiFetch(`/investimentos/estrategia/perfil/${encodeURIComponent(perfil)}`, {
+                method: 'POST'
+            });
+            renderizarCarteiraInvestimentos(dados);
+            showToast(`Perfil ${perfil} aplicado na carteira-alvo!`);
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            card.disabled = false;
         }
     });
 }
@@ -93,6 +113,37 @@ function renderizarCarteiraInvestimentos(d) {
     document.getElementById('invCdiValor').textContent = ind.cdiAnual != null ? `${Number(ind.cdiAnual).toFixed(2)}% a.a.` : 'Indisp.';
     document.getElementById('invIpcaValor').textContent = ind.ipcaMensal != null ? `${Number(ind.ipcaMensal).toFixed(2)}% mês` : 'Indisp.';
     document.getElementById('invSaldoTotalValor').textContent = formatCurrency(d.saldoTotalCarteira || 0);
+
+    const rendaEl = document.getElementById('invRendaPassivaValor');
+    if (rendaEl) {
+        rendaEl.textContent = `${formatCurrency(d.rendaPassivaMensalEstimada || 0)}/mês`;
+    }
+    const cobEl = document.getElementById('invCoberturaFixosTexto');
+    if (cobEl) {
+        cobEl.textContent = `${Number(d.coberturaDespesasFixasPct || 0).toFixed(1)}% dos gastos fixos`;
+    }
+
+    const metodoEl = document.getElementById('invMetodoAtivoTexto');
+    if (metodoEl && d.metodoEstrategia) {
+        metodoEl.textContent = d.metodoEstrategia;
+    }
+
+    const perfisEl = document.getElementById('invPerfisContainer');
+    if (perfisEl && Array.isArray(d.perfisDisponiveis)) {
+        perfisEl.innerHTML = d.perfisDisponiveis.map(p => {
+            const ativo = p.codigo === d.perfilRisco;
+            return `
+                <button type="button" class="inv-profile-card ${ativo ? 'is-active' : ''}" data-perfil-risco="${escapeHtml(p.codigo)}" aria-pressed="${ativo}">
+                    <div class="inv-profile-head">
+                        <strong>${escapeHtml(p.titulo)}</strong>
+                        ${ativo ? '<span class="badge-pro">Ativo</span>' : ''}
+                    </div>
+                    <p>${escapeHtml(p.descricao)}</p>
+                    <span class="inv-profile-mix">${p.pctLiquidez}% CDB • ${p.pctTesouro}% Tesouro • ${p.pctFiis}% FIIs • ${p.pctAcoes}% Ações (${p.mesesReserva}m res.)</span>
+                </button>
+            `;
+        }).join('');
+    }
 
     const pctRes = Math.min(100, Math.round(Number(d.pctReservaCdb || 0)));
     document.getElementById('invReservaTexto').textContent = `${formatCurrency(d.reservaAtualCdb || 0)} de ${formatCurrency(d.reservaIdealCdb || 0)} (${pctRes}%)`;

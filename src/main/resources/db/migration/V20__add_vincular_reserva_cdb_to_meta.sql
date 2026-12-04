@@ -1,0 +1,2 @@
+ALTER TABLE meta_financeira
+    ADD COLUMN IF NOT EXISTS vincular_reserva_cdb BOOLEAN NOT NULL DEFAULT FALSE;

@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=5.0';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=5.0';
+} from './state.js?v=5.1';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=5.1';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -39,16 +39,16 @@ import {
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js?v=5.0';
+} from './ui.js?v=5.1';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js?v=5.0';
-import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=5.0';
-import { carregarInvestimentos, inicializarInvestimentos } from './investimentos.js?v=5.0';
+} from './reactbits.js?v=5.1';
+import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=5.1';
+import { carregarInvestimentos, inicializarInvestimentos } from './investimentos.js?v=5.1';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -388,12 +388,40 @@ function mostrarTelaAuth(modo = 'login', emailVerificacao = '') {
     }
 }
 
+function obterChaveOnboarding() {
+    const idOuEmail = state.user?.id || state.user?.email || 'padrao';
+    return `ff_onboarding_dismissed_${idOuEmail}`;
+}
+
+function abrirGuiaBoasVindas(forcar = false) {
+    const modal = document.getElementById('modalGuiaBoasVindas');
+    if (!modal) return;
+    const chk = document.getElementById('chkNaoMostrarGuiaNovamente');
+    if (chk) {
+        chk.checked = !forcar && localStorage.getItem(obterChaveOnboarding()) === '1';
+    }
+    abrirModalAcessivel(modal, document.getElementById('btnConcluirGuiaBoasVindas'));
+}
+
+function fecharGuiaBoasVindas() {
+    const chk = document.getElementById('chkNaoMostrarGuiaNovamente');
+    if (chk?.checked) {
+        localStorage.setItem(obterChaveOnboarding(), '1');
+    } else if (chk) {
+        localStorage.removeItem(obterChaveOnboarding());
+    }
+    fecharModalAcessivel(document.getElementById('modalGuiaBoasVindas'));
+}
+
 function mostrarTelaApp() {
     fecharSheetAuthMobile();
     document.getElementById('authScreen').classList.add('hidden');
     document.getElementById('appScreen').classList.remove('hidden');
     navegarPara('dashboard');
     atualizarDadosUsuarioNaTela();
+    if (localStorage.getItem(obterChaveOnboarding()) !== '1') {
+        abrirGuiaBoasVindas(false);
+    }
 }
 
 function limparSessao() {
@@ -659,48 +687,62 @@ function renderizarSaldos() {
     container.innerHTML = itens.map(s => {
         const isPrevia = !s.id;
         const isRecebida = s.isRecebida !== false;
-        const badges = [];
-
-        if (isPrevia) {
-            badges.push('<span class="badge-pill badge-previa">Prévia Fixa</span>');
-        }
-        if (s.isFixa) {
-            badges.push('<span class="badge-pill badge-fixa">Fixa</span>');
-        }
-        if (s.totalParcelas > 1) {
-            badges.push(`<span class="badge-pill badge-parcela">Parcela ${s.parcelaAtual}/${s.totalParcelas}</span>`);
-        }
-        if (!isPrevia) {
-            badges.push(isRecebida
+        const tipoTexto = isPrevia
+            ? 'Prévia Fixa'
+            : (s.totalParcelas > 1
+                ? `Parcela ${s.parcelaAtual}/${s.totalParcelas}`
+                : (s.isFixa ? 'Fixa' : 'Única'));
+        const mesLabel = MESES_LABEL[(s.mes || '').toLowerCase()] || s.mes;
+        const statusBadge = isPrevia
+            ? '<span class="badge-pill badge-previa">Prévia</span>'
+            : (isRecebida
                 ? '<span class="badge-pill badge-paga">Recebida</span>'
                 : '<span class="badge-pill badge-pendente">A receber</span>');
-        }
 
-        const acoesHtml = isPrevia
-            ? `<button type="button" class="btn btn-outline btn-sm" data-action="ajustar-previa-saldo" data-descricao="${escapeHtml(s.descricao)}" data-valor="${Number(s.valor || 0)}" data-mes="${escapeHtml((s.mes || state.mesAtual).toLowerCase())}" data-ano="${Number(s.ano || state.anoAtual)}">Ajustar no mês</button>`
+        const footerHtml = isPrevia
+            ? `
+                <div class="income-item-footer">
+                    <div class="income-item-primary-actions">
+                        <span></span>
+                        <button type="button" class="btn btn-outline btn-sm" data-action="ajustar-previa-saldo" data-descricao="${escapeHtml(s.descricao)}" data-valor="${Number(s.valor || 0)}" data-mes="${escapeHtml((s.mes || state.mesAtual).toLowerCase())}" data-ano="${Number(s.ano || state.anoAtual)}">Ajustar no mês</button>
+                    </div>
+                </div>
+            `
             : `
-                ${isRecebida
-                    ? `<button type="button" class="btn btn-outline btn-sm" data-action="estornar-saldo" data-id="${s.id}">Estornar</button>`
-                    : `<button type="button" class="btn btn-success btn-sm" data-action="receber-saldo" data-id="${s.id}">Receber</button>`}
-                <button type="button" class="btn btn-outline btn-sm" data-action="editar-saldo" data-id="${s.id}">Editar</button>
-                <button type="button" class="btn btn-danger-ghost btn-sm" data-action="excluir-saldo" data-id="${s.id}">Excluir</button>
-                ${s.grupoParcelamento && s.totalParcelas > 1
-                    ? `<button type="button" class="btn btn-danger-ghost btn-sm" data-action="excluir-grupo-saldo" data-id="${s.id}" title="Excluir todas as ${s.totalParcelas} parcelas desta série">Excluir série</button>`
-                    : ''}
+                <div class="income-item-footer">
+                    <div class="income-item-primary-actions">
+                        ${isRecebida
+                            ? `<button type="button" class="btn btn-outline btn-sm" data-action="estornar-saldo" data-id="${s.id}">Estornar</button>`
+                            : `<button type="button" class="btn btn-success btn-sm" data-action="receber-saldo" data-id="${s.id}">Receber</button>`}
+                        <button type="button" class="btn btn-outline btn-sm btn-card-chevron" data-action="toggle-opcoes-saldo" data-id="${s.id}" aria-expanded="false" aria-controls="saldoDrawer-${s.id}">
+                            <span>Opções</span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                        </button>
+                    </div>
+                    <div id="saldoDrawer-${s.id}" class="income-item-drawer hidden">
+                        <button type="button" class="btn btn-outline btn-sm" data-action="editar-saldo" data-id="${s.id}">Editar</button>
+                        <button type="button" class="btn btn-danger-ghost btn-sm" data-action="excluir-saldo" data-id="${s.id}">Excluir</button>
+                        ${s.grupoParcelamento && s.totalParcelas > 1
+                            ? `<button type="button" class="btn btn-danger-ghost btn-sm" data-action="excluir-grupo-saldo" data-id="${s.id}" title="Excluir todas as ${s.totalParcelas} parcelas desta série">Excluir série</button>`
+                            : ''}
+                    </div>
+                </div>
             `;
 
         return `
-            <div class="income-item rb-spotlight ${isPrevia ? 'row-previa' : ''}">
-                <div class="income-top">
-                    <div class="income-info">
-                        <h4>${escapeHtml(s.descricao)}</h4>
-                        <span class="income-meta">${MESES_LABEL[(s.mes || '').toLowerCase()] || s.mes} / ${s.ano}</span>
-                        <div class="income-badges">${badges.join('')}</div>
+            <article class="income-item rb-spotlight ${isPrevia ? 'row-previa' : ''}">
+                <div class="income-item-head">
+                    <div class="income-item-title-row">
+                        <h4 title="${escapeHtml(s.descricao)}">${escapeHtml(s.descricao)}</h4>
+                        <span class="income-val">${formatCurrency(s.valor)}</span>
                     </div>
-                    <span class="income-val">${formatCurrency(s.valor)}</span>
+                    <div class="income-item-subrow">
+                        <span class="income-meta" title="${escapeHtml(mesLabel)} / ${s.ano} • ${escapeHtml(tipoTexto)}">${escapeHtml(mesLabel)} / ${s.ano} • ${escapeHtml(tipoTexto)}</span>
+                        ${statusBadge}
+                    </div>
                 </div>
-                <div class="income-bottom">${acoesHtml}</div>
-            </div>
+                ${footerHtml}
+            </article>
         `;
     }).join('');
 }
@@ -1473,6 +1515,14 @@ function registrarAcoesDelegadas() {
         const id = Number(btn.dataset.id);
         if (!Number.isFinite(id)) return;
         switch (acao) {
+            case 'toggle-opcoes-saldo': {
+                const drawer = document.getElementById(`saldoDrawer-${id}`);
+                if (!drawer) break;
+                const aberto = !drawer.classList.contains('hidden');
+                drawer.classList.toggle('hidden', aberto);
+                btn.setAttribute('aria-expanded', String(!aberto));
+                break;
+            }
             case 'receber-saldo':
                 dispararClickSpark(e.clientX, e.clientY);
                 alternarRecebimentoSaldo(id, true);
@@ -2430,6 +2480,10 @@ document.addEventListener('DOMContentLoaded', async () => {
             await atualizarTudo();
         } catch (err) { showToast(err.message, 'error'); }
     });
+
+    document.getElementById('btnFecharGuiaBoasVindas')?.addEventListener('click', fecharGuiaBoasVindas);
+    document.getElementById('btnConcluirGuiaBoasVindas')?.addEventListener('click', fecharGuiaBoasVindas);
+    document.getElementById('btnAbrirGuiaRapido')?.addEventListener('click', () => abrirGuiaBoasVindas(true));
 
     // Consentimento & Preferências de Cookies
     const cookieBanner = document.getElementById('cookieBanner');

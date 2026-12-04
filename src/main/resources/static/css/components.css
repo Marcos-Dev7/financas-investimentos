@@ -895,8 +895,9 @@
 
 #listaSaldos.income-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
     gap: var(--space-3);
+    align-items: stretch;
 }
 
 .income-item {
@@ -907,8 +908,91 @@
     padding: var(--space-4);
     display: flex;
     flex-direction: column;
+    justify-content: space-between;
     gap: var(--space-3);
     transition: border-color 160ms var(--ease), transform 160ms var(--ease);
+}
+
+.income-item-head {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.income-item-title-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.income-item-title-row h4 {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.income-item-subrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.income-item-subrow .income-meta {
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.income-item-footer {
+    margin-top: auto;
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.income-item-primary-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.btn-card-chevron {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.btn-card-chevron svg {
+    width: 14px;
+    height: 14px;
+    transition: transform 150ms var(--ease);
+}
+
+.btn-card-chevron[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+}
+
+.income-item-drawer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-1);
+    padding-top: var(--space-1);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1545,6 +1629,47 @@
     max-width: 440px;
 }
 
+.modal-lg {
+    max-width: 760px;
+}
+
+.onboarding-cards-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: var(--space-3);
+    margin: var(--space-2) 0 var(--space-4);
+}
+
+.onboarding-card {
+    background-color: var(--bg-control);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.onboarding-step {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: var(--accent-secondary);
+    letter-spacing: 0.08em;
+}
+
+.onboarding-card h4 {
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.onboarding-card p {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    line-height: 1.45;
+}
+
 .modal-header {
     display: flex;
     align-items: center;
@@ -2095,6 +2220,77 @@
     margin-bottom: var(--space-4);
 }
 
+.pluggy-kpis-grid--5 {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.stat-sub {
+    display: block;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    margin-top: 0.15rem;
+}
+
+.inv-profiles-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin-bottom: var(--space-4);
+}
+
+.inv-profile-card {
+    text-align: left;
+    background-color: var(--bg-control);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    transition: border-color 150ms var(--ease), background-color 150ms var(--ease), transform 150ms var(--ease);
+}
+
+.inv-profile-card:hover {
+    border-color: var(--accent-border);
+    transform: translateY(-1px);
+}
+
+.inv-profile-card.is-active {
+    background-color: var(--accent-soft);
+    border-color: var(--accent-primary);
+}
+
+.inv-profile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.inv-profile-head strong {
+    font-size: var(--text-sm);
+    color: var(--text-primary);
+}
+
+.inv-profile-card p {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    line-height: 1.4;
+}
+
+.inv-profile-mix {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--accent-secondary);
+    margin-top: auto;
+    padding-top: 0.25rem;
+}
+
+.planner-goal-cdb-check {
+    grid-column: 1 / -1;
+}
+
 .pluggy-webhooks-bar {
     margin-top: var(--space-4);
     padding-top: var(--space-3);
@@ -2295,8 +2491,13 @@
     }
 
     .pluggy-kpis-grid,
+    .pluggy-kpis-grid--5,
     .inv-strategy-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .inv-profiles-grid {
+        grid-template-columns: 1fr;
     }
 
     .planner-upload-actions,

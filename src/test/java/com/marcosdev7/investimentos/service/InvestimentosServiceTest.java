@@ -119,6 +119,9 @@ class InvestimentosServiceTest {
         assertThat(resp.faltaReservaCdb()).isEqualByComparingTo("10000.00");
         assertThat(resp.saldoTotalCarteira()).isEqualByComparingTo("2500.00");
         assertThat(resp.aporteConsiderado()).isEqualByComparingTo("1000.00");
+        assertThat(resp.rendaPassivaMensalEstimada()).isPositive();
+        assertThat(resp.rendaPassivaAnualEstimada()).isEqualByComparingTo(resp.rendaPassivaMensalEstimada().multiply(BigDecimal.valueOf(12)));
+        assertThat(resp.coberturaDespesasFixasPct()).isPositive();
         assertThat(resp.planoAporteMensal()).isNotEmpty();
         assertThat(resp.planoAporteMensal().getFirst().ticker()).isEqualTo("CDB-DI");
         assertThat(resp.alertas()).anyMatch(a -> a.contains("Reserva em CDB"));

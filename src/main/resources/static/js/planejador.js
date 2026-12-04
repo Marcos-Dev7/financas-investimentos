@@ -1,5 +1,5 @@
-import { MESES_LABEL, state } from './state.js?v=5.0';
-import { apiFetch } from './api.js?v=5.0';
+import { MESES_LABEL, state } from './state.js?v=5.1';
+import { apiFetch } from './api.js?v=5.1';
 import {
     ICON_SVG,
     confirmarAcaoDestrutiva,
@@ -9,7 +9,7 @@ import {
     isoToBrDate,
     parseValorMonetario,
     showToast
-} from './ui.js?v=5.0';
+} from './ui.js?v=5.1';
 
 let onDadosImportadosCallback = null;
 let previewItensAtual = [];
@@ -27,6 +27,8 @@ function sairModoEdicaoMeta() {
     if (editIdEl) editIdEl.value = '';
     const valorAtualEl = document.getElementById('metaValorAtualInput');
     if (valorAtualEl) valorAtualEl.value = '0,00';
+    const chkCdb = document.getElementById('metaVincularCdbCheck');
+    if (chkCdb) chkCdb.checked = false;
     const btnSubmit = document.getElementById('btnSubmitMeta');
     if (btnSubmit) btnSubmit.textContent = 'Criar Meta';
     document.getElementById('btnCancelarEdicaoMeta')?.classList.add('hidden');
@@ -106,11 +108,13 @@ export function inicializarPlanejador(onDadosImportados) {
         }
 
         try {
+            const vincularReservaCdb = Boolean(document.getElementById('metaVincularCdbCheck')?.checked);
             const payload = JSON.stringify({
                 titulo,
                 valorAlvo,
                 valorAtual,
-                aporteMensalDesejado
+                aporteMensalDesejado,
+                vincularReservaCdb
             });
             if (editId) {
                 await apiFetch(`/planejador/metas/${editId}`, {
@@ -166,6 +170,8 @@ export function inicializarPlanejador(onDadosImportados) {
             document.getElementById('metaAporteMensalInput').value = Number(meta.aporteMensalDesejado || 0) > 0
                 ? formatarValorInput(meta.aporteMensalDesejado)
                 : '';
+            const chkCdb = document.getElementById('metaVincularCdbCheck');
+            if (chkCdb) chkCdb.checked = Boolean(meta.vincularReservaCdb);
             const btnSubmit = document.getElementById('btnSubmitMeta');
             if (btnSubmit) btnSubmit.textContent = 'Salvar Meta';
             document.getElementById('btnCancelarEdicaoMeta')?.classList.remove('hidden');
@@ -469,11 +475,16 @@ async function carregarMetas() {
 
         container.innerHTML = metasCache.map(m => {
             const pct = Math.min(100, Math.round(Number(m.percentualConcluido || 0)));
-            const prazoTxt = m.concluida
-                ? 'Meta atingida!'
-                : (m.mesesEstimadosRestantes !== null
-                    ? `Estimativa: ~${m.mesesEstimadosRestantes} ${m.mesesEstimadosRestantes === 1 ? 'mês' : 'meses'}`
-                    : 'Defina um aporte mensal para estimar prazo');
+            let prazoTxt = 'Defina um aporte mensal para estimar prazo';
+            if (m.concluida) {
+                prazoTxt = 'Meta atingida!';
+            } else if (m.mesesEstimadosRestantes !== null) {
+                const base = `~${m.mesesEstimadosRestantes} ${m.mesesEstimadosRestantes === 1 ? 'mês' : 'meses'}`;
+                const jurosTxt = (m.mesesComJurosCompostos !== null && m.mesesComJurosCompostos !== undefined && m.mesesComJurosCompostos < m.mesesEstimadosRestantes)
+                    ? ` (${m.mesesComJurosCompostos} com CDI)`
+                    : '';
+                prazoTxt = `Estimativa: ${base}${jurosTxt}`;
+            }
             return `
                 <article class="goal-card rb-spotlight">
                     <div class="goal-card-top">
@@ -481,7 +492,10 @@ async function carregarMetas() {
                             <h4>${escapeHtml(m.titulo)}</h4>
                             <span class="income-meta tabular">${formatCurrency(m.valorAtual)} de ${formatCurrency(m.valorAlvo)} (${Number(m.percentualConcluido || 0).toFixed(0)}%)</span>
                         </div>
-                        <span class="badge ${m.concluida ? 'badge-paga' : 'badge-fixa'}">${m.concluida ? 'Concluída' : prazoTxt}</span>
+                        <div class="action-group">
+                            ${m.vincularReservaCdb ? '<span class="badge badge-previa">Sincronizada CDB</span>' : ''}
+                            <span class="badge ${m.concluida ? 'badge-paga' : 'badge-fixa'}">${m.concluida ? 'Concluída' : prazoTxt}</span>
+                        </div>
                     </div>
                     <div class="progress-wrap progress-lg" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
                         <div class="progress-bar" style="width: ${pct}%;"></div>

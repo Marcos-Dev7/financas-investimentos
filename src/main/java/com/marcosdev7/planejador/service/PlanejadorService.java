@@ -9,6 +9,10 @@ import com.marcosdev7.financas.repository.DespesaRepository;
 import com.marcosdev7.financas.repository.SaldoRepository;
 import com.marcosdev7.financas.service.DespesaService;
 import com.marcosdev7.financas.service.SaldoService;
+import com.marcosdev7.investimentos.service.MercadoDadosService;
+import com.marcosdev7.openfinance.dto.InvestimentoPluggyDTO;
+import com.marcosdev7.openfinance.dto.OpenFinanceVisaoDTO;
+import com.marcosdev7.openfinance.service.PluggyOpenFinanceService;
 import com.marcosdev7.planejador.domain.MetaFinanceira;
 import com.marcosdev7.planejador.domain.OrcamentoCategoria;
 import com.marcosdev7.planejador.dto.*;
@@ -16,7 +20,7 @@ import com.marcosdev7.planejador.repository.MetaFinanceiraRepository;
 import com.marcosdev7.planejador.repository.OrcamentoCategoriaRepository;
 import com.marcosdev7.usuarios.domain.Usuario;
 import com.marcosdev7.usuarios.service.AuthService;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,13 +31,13 @@ import java.time.YearMonth;
 import java.util.*;
 
 @Service
-@RequiredArgsConstructor
 public class PlanejadorService {
 
     private static final BigDecimal CEM = new BigDecimal("100");
     private static final BigDecimal CINQUENTA_PCT = new BigDecimal("0.50");
     private static final BigDecimal TRINTA_PCT = new BigDecimal("0.30");
     private static final BigDecimal VINTE_PCT = new BigDecimal("0.20");
+    private static final BigDecimal CDI_PADRAO_ANUAL = new BigDecimal("11.25");
 
     private final OrcamentoCategoriaRepository orcamentoRepository;
     private final MetaFinanceiraRepository metaRepository;
@@ -41,6 +45,40 @@ public class PlanejadorService {
     private final SaldoRepository saldoRepository;
     private final DespesaService despesaService;
     private final SaldoService saldoService;
+    private final PluggyOpenFinanceService pluggyOpenFinanceService;
+    private final MercadoDadosService mercadoDadosService;
+
+    public PlanejadorService(
+            OrcamentoCategoriaRepository orcamentoRepository,
+            MetaFinanceiraRepository metaRepository,
+            DespesaRepository despesaRepository,
+            SaldoRepository saldoRepository,
+            DespesaService despesaService,
+            SaldoService saldoService
+    ) {
+        this(orcamentoRepository, metaRepository, despesaRepository, saldoRepository, despesaService, saldoService, null, null);
+    }
+
+    @Autowired
+    public PlanejadorService(
+            OrcamentoCategoriaRepository orcamentoRepository,
+            MetaFinanceiraRepository metaRepository,
+            DespesaRepository despesaRepository,
+            SaldoRepository saldoRepository,
+            DespesaService despesaService,
+            SaldoService saldoService,
+            PluggyOpenFinanceService pluggyOpenFinanceService,
+            MercadoDadosService mercadoDadosService
+    ) {
+        this.orcamentoRepository = orcamentoRepository;
+        this.metaRepository = metaRepository;
+        this.despesaRepository = despesaRepository;
+        this.saldoRepository = saldoRepository;
+        this.despesaService = despesaService;
+        this.saldoService = saldoService;
+        this.pluggyOpenFinanceService = pluggyOpenFinanceService;
+        this.mercadoDadosService = mercadoDadosService;
+    }
 
     public ResumoPlanejadorResponseDTO obterResumo(Mes mes, Integer ano) {
         Usuario usuario = exigirUsuarioAutenticado();
@@ -165,8 +203,13 @@ public class PlanejadorService {
 
     public List<MetaFinanceiraResponseDTO> listarMetas() {
         Usuario usuario = exigirUsuarioAutenticado();
-        return metaRepository.findByUsuarioIdOrderByConcluidaAscCriadoEmDesc(usuario.getId()).stream()
-                .map(this::paraMetaDTO)
+        List<MetaFinanceira> metas = metaRepository.findByUsuarioIdOrderByConcluidaAscCriadoEmDesc(usuario.getId());
+        BigDecimal saldoCdb = metas.stream().anyMatch(m -> Boolean.TRUE.equals(m.getVincularReservaCdb()))
+                ? consultarSaldoCdbOpenFinance()
+                : null;
+        double taxaMensalLiquida = resolverTaxaMensalLiquidaCdi();
+        return metas.stream()
+                .map(m -> paraMetaDTO(m, saldoCdb, taxaMensalLiquida))
                 .toList();
     }
 
@@ -178,9 +221,12 @@ public class PlanejadorService {
                 dto.titulo(),
                 dto.valorAlvo(),
                 dto.valorAtual(),
-                dto.aporteMensalDesejado()
+                dto.aporteMensalDesejado(),
+                dto.vincularReservaCdb()
         );
-        return paraMetaDTO(metaRepository.save(meta));
+        MetaFinanceira salva = metaRepository.save(meta);
+        BigDecimal saldoCdb = Boolean.TRUE.equals(salva.getVincularReservaCdb()) ? consultarSaldoCdbOpenFinance() : null;
+        return paraMetaDTO(salva, saldoCdb, resolverTaxaMensalLiquidaCdi());
     }
 
     @Transactional
@@ -192,9 +238,12 @@ public class PlanejadorService {
                 dto.titulo(),
                 dto.valorAlvo(),
                 dto.valorAtual(),
-                dto.aporteMensalDesejado()
+                dto.aporteMensalDesejado(),
+                dto.vincularReservaCdb()
         );
-        return paraMetaDTO(metaRepository.save(meta));
+        MetaFinanceira salva = metaRepository.save(meta);
+        BigDecimal saldoCdb = Boolean.TRUE.equals(salva.getVincularReservaCdb()) ? consultarSaldoCdbOpenFinance() : null;
+        return paraMetaDTO(salva, saldoCdb, resolverTaxaMensalLiquidaCdi());
     }
 
     @Transactional
@@ -203,7 +252,9 @@ public class PlanejadorService {
         MetaFinanceira meta = metaRepository.findByIdAndUsuarioId(id, usuario.getId())
                 .orElseThrow();
         meta.registrarAporte(dto.valor());
-        return paraMetaDTO(metaRepository.save(meta));
+        MetaFinanceira salva = metaRepository.save(meta);
+        BigDecimal saldoCdb = Boolean.TRUE.equals(salva.getVincularReservaCdb()) ? consultarSaldoCdbOpenFinance() : null;
+        return paraMetaDTO(salva, saldoCdb, resolverTaxaMensalLiquidaCdi());
     }
 
     @Transactional
@@ -278,33 +329,104 @@ public class PlanejadorService {
         return YearMonth.now();
     }
 
-    private MetaFinanceiraResponseDTO paraMetaDTO(MetaFinanceira meta) {
+    private MetaFinanceiraResponseDTO paraMetaDTO(MetaFinanceira meta, BigDecimal saldoCdbOpenFinance, double taxaMensalLiquida) {
+        boolean vinculadaCdb = Boolean.TRUE.equals(meta.getVincularReservaCdb());
+        BigDecimal valorAtualEfetivo = (vinculadaCdb && saldoCdbOpenFinance != null)
+                ? saldoCdbOpenFinance
+                : meta.getValorAtual();
+        boolean concluidaEfetiva = valorAtualEfetivo.compareTo(meta.getValorAlvo()) >= 0;
+
         BigDecimal pct = meta.getValorAlvo().compareTo(BigDecimal.ZERO) > 0
-                ? meta.getValorAtual().multiply(CEM).divide(meta.getValorAlvo(), 1, RoundingMode.HALF_UP)
+                ? valorAtualEfetivo.multiply(CEM).divide(meta.getValorAlvo(), 1, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
         if (pct.compareTo(CEM) > 0) {
             pct = CEM;
         }
 
         Integer mesesRestantes = null;
-        if (Boolean.TRUE.equals(meta.getConcluida())) {
+        Integer mesesComJuros = null;
+        if (concluidaEfetiva) {
             mesesRestantes = 0;
+            mesesComJuros = 0;
         } else if (meta.getAporteMensalDesejado() != null
                 && meta.getAporteMensalDesejado().compareTo(BigDecimal.ZERO) > 0) {
-            BigDecimal restante = meta.getValorAlvo().subtract(meta.getValorAtual()).max(BigDecimal.ZERO);
+            BigDecimal restante = meta.getValorAlvo().subtract(valorAtualEfetivo).max(BigDecimal.ZERO);
             mesesRestantes = restante.divide(meta.getAporteMensalDesejado(), 0, RoundingMode.CEILING).intValue();
+            mesesComJuros = simularMesesComJurosCompostos(
+                    valorAtualEfetivo.doubleValue(),
+                    meta.getValorAlvo().doubleValue(),
+                    meta.getAporteMensalDesejado().doubleValue(),
+                    taxaMensalLiquida
+            );
         }
 
         return new MetaFinanceiraResponseDTO(
                 meta.getId(),
                 meta.getTitulo(),
                 meta.getValorAlvo(),
-                meta.getValorAtual(),
+                valorAtualEfetivo,
                 meta.getAporteMensalDesejado(),
                 pct,
                 mesesRestantes,
-                Boolean.TRUE.equals(meta.getConcluida())
+                mesesComJuros,
+                vinculadaCdb,
+                concluidaEfetiva
         );
+    }
+
+    private int simularMesesComJurosCompostos(double atual, double alvo, double aporteMensal, double taxaMensal) {
+        if (atual >= alvo) return 0;
+        if (aporteMensal <= 0 && taxaMensal <= 0) return 0;
+        double saldo = atual;
+        int meses = 0;
+        while (saldo < alvo && meses < 600) {
+            saldo = saldo * (1.0 + taxaMensal) + aporteMensal;
+            meses++;
+        }
+        return meses;
+    }
+
+    private double resolverTaxaMensalLiquidaCdi() {
+        BigDecimal cdiAnual = CDI_PADRAO_ANUAL;
+        if (mercadoDadosService != null) {
+            try {
+                var ind = mercadoDadosService.obterIndicadoresBcb();
+                if (ind != null && ind.cdiAnual() != null && ind.cdiAnual().compareTo(BigDecimal.ZERO) > 0) {
+                    cdiAnual = ind.cdiAnual();
+                }
+            } catch (Exception ignored) {}
+        }
+        double taxaMensalBruta = Math.pow(1.0 + (cdiAnual.doubleValue() / 100.0), 1.0 / 12.0) - 1.0;
+        return taxaMensalBruta * 0.85;
+    }
+
+    private BigDecimal consultarSaldoCdbOpenFinance() {
+        if (pluggyOpenFinanceService == null) {
+            return null;
+        }
+        try {
+            OpenFinanceVisaoDTO visao = pluggyOpenFinanceService.obterVisaoCompleta();
+            if (visao == null || visao.investimentos() == null) {
+                return null;
+            }
+            return visao.investimentos().stream()
+                    .filter(inv -> inv.saldo() != null && inv.saldo().compareTo(BigDecimal.ZERO) > 0)
+                    .filter(this::isLiquidezCdb)
+                    .map(InvestimentoPluggyDTO::saldo)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)
+                    .setScale(2, RoundingMode.HALF_UP);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private boolean isLiquidezCdb(InvestimentoPluggyDTO inv) {
+        String tipo = (inv.tipo() != null ? inv.tipo() : "").toUpperCase(Locale.ROOT);
+        String subtipo = (inv.subtipo() != null ? inv.subtipo() : "").toUpperCase(Locale.ROOT);
+        String nome = (inv.nome() != null ? inv.nome() : "").toUpperCase(Locale.ROOT);
+        if ("TREASURY".equals(tipo) || nome.contains("TESOURO")) return false;
+        if ("REAL_ESTATE_FUND".equals(tipo) || subtipo.contains("FII")) return false;
+        return !"STOCK".equals(tipo) && !"EQUITY".equals(tipo) && !"ETF".equals(tipo) && !"BDR".equals(tipo);
     }
 
     private Usuario exigirUsuarioAutenticado() {

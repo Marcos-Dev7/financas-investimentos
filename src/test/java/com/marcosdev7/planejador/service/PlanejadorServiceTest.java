@@ -126,6 +126,7 @@ class PlanejadorServiceTest {
         assertThat(resp.valorAtual()).isEqualByComparingTo("2000.00");
         assertThat(resp.concluida()).isFalse();
         assertThat(resp.mesesEstimadosRestantes()).isEqualTo(32);
+        assertThat(resp.mesesComJurosCompostos()).isLessThan(32);
     }
 
     @Test

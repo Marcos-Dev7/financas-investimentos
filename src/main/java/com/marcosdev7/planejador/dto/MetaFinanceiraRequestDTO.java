@@ -12,5 +12,15 @@ public record MetaFinanceiraRequestDTO(
         @DecimalMin("0.00") @DecimalMax("999999999.99")
         BigDecimal valorAtual,
         @DecimalMin("0.00") @DecimalMax("999999999.99")
-        BigDecimal aporteMensalDesejado
-) {}
+        BigDecimal aporteMensalDesejado,
+        Boolean vincularReservaCdb
+) {
+    public MetaFinanceiraRequestDTO(
+            String titulo,
+            BigDecimal valorAlvo,
+            BigDecimal valorAtual,
+            BigDecimal aporteMensalDesejado
+    ) {
+        this(titulo, valorAlvo, valorAtual, aporteMensalDesejado, false);
+    }
+}

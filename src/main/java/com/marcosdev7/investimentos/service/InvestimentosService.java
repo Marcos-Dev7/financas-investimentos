@@ -137,6 +137,14 @@ public class InvestimentosService {
                 .map(PerfilEstrategiaSugeridaDTO::de)
                 .toList();
 
+        BigDecimal rendaPassivaMensal = calcularRendaPassivaMensal(
+                saldoLiquidez, saldoTesouro, saldoFiis, saldoAcoes, indicadores, radarMercado
+        );
+        BigDecimal rendaPassivaAnual = rendaPassivaMensal.multiply(BigDecimal.valueOf(12)).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal coberturaFixosPct = gastoFixoMensal.compareTo(BigDecimal.ZERO) > 0
+                ? rendaPassivaMensal.multiply(CEM).divide(gastoFixoMensal, 1, RoundingMode.HALF_UP).min(CEM)
+                : BigDecimal.ZERO;
+
         return new CarteiraInvestimentosResponseDTO(
                 perfilAtivo,
                 perfilAtivo.getMetodoEstrategia(),
@@ -154,6 +162,9 @@ public class InvestimentosService {
                 saldoTotalCarteira,
                 saldoEmContas,
                 aporteConsiderado,
+                rendaPassivaMensal,
+                rendaPassivaAnual,
+                coberturaFixosPct,
                 indicadores,
                 classes,
                 radarMercado,
@@ -407,6 +418,43 @@ public class InvestimentosService {
             return "ACOES";
         }
         return "LIQUIDEZ";
+    }
+
+    private BigDecimal calcularRendaPassivaMensal(
+            BigDecimal saldoLiquidez,
+            BigDecimal saldoTesouro,
+            BigDecimal saldoFiis,
+            BigDecimal saldoAcoes,
+            IndicadoresMercadoDTO indicadores,
+            List<AtivoMercadoDTO> radar
+    ) {
+        double cdiAnual = indicadores.cdiAnual() != null && indicadores.cdiAnual().compareTo(BigDecimal.ZERO) > 0
+                ? indicadores.cdiAnual().doubleValue()
+                : 11.25;
+        double selicAnual = indicadores.selicMetaAnual() != null && indicadores.selicMetaAnual().compareTo(BigDecimal.ZERO) > 0
+                ? indicadores.selicMetaAnual().doubleValue()
+                : cdiAnual;
+
+        double taxaMensalCdbLiq = (Math.pow(1.0 + cdiAnual / 100.0, 1.0 / 12.0) - 1.0) * 0.85;
+        double taxaMensalTesouroLiq = (Math.pow(1.0 + selicAnual / 100.0, 1.0 / 12.0) - 1.0) * 0.85;
+
+        double dyFiisAnual = radar.stream()
+                .filter(a -> "FIIs".equals(a.classe()) && a.dividendYield12m() != null && a.dividendYield12m().compareTo(BigDecimal.ZERO) > 0)
+                .mapToDouble(a -> Math.min(20.0, a.dividendYield12m().doubleValue()))
+                .average()
+                .orElse(9.6);
+        double dyAcoesAnual = radar.stream()
+                .filter(a -> "Ações / ETFs".equals(a.classe()) && a.dividendYield12m() != null && a.dividendYield12m().compareTo(BigDecimal.ZERO) > 0)
+                .mapToDouble(a -> Math.min(18.0, a.dividendYield12m().doubleValue()))
+                .average()
+                .orElse(6.0);
+
+        double mensal = saldoLiquidez.doubleValue() * taxaMensalCdbLiq
+                + saldoTesouro.doubleValue() * taxaMensalTesouroLiq
+                + saldoFiis.doubleValue() * (dyFiisAnual / 100.0 / 12.0)
+                + saldoAcoes.doubleValue() * (dyAcoesAnual / 100.0 / 12.0);
+
+        return BigDecimal.valueOf(Math.max(0.0, mensal)).setScale(2, RoundingMode.HALF_UP);
     }
 
     private String formatBr(BigDecimal valor) {

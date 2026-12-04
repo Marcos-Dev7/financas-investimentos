@@ -10,5 +10,7 @@ public record MetaFinanceiraResponseDTO(
         BigDecimal aporteMensalDesejado,
         BigDecimal percentualConcluido,
         Integer mesesEstimadosRestantes,
+        Integer mesesComJurosCompostos,
+        boolean vincularReservaCdb,
         boolean concluida
 ) {}
