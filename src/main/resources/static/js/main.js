@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=5.1';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=5.1';
+} from './state.js?v=5.2';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=5.2';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -29,6 +29,7 @@ import {
     fecharSidebarMobile,
     formatarValorInput,
     formatCurrency,
+    inicializarBotoesMostrarSenha,
     inicializarModaisEConfirmacao,
     isoToBrDate,
     parseValorMonetario,
@@ -39,16 +40,16 @@ import {
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js?v=5.1';
+} from './ui.js?v=5.2';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js?v=5.1';
-import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=5.1';
-import { carregarInvestimentos, inicializarInvestimentos } from './investimentos.js?v=5.1';
+} from './reactbits.js?v=5.2';
+import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=5.2';
+import { carregarInvestimentos, inicializarInvestimentos } from './investimentos.js?v=5.2';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -1580,6 +1581,7 @@ function registrarAcoesDelegadas() {
 document.addEventListener('DOMContentLoaded', async () => {
     inicializarTema();
     inicializarModaisEConfirmacao();
+    inicializarBotoesMostrarSenha();
     registrarAcoesDelegadas();
     inicializarEntradaHero();
     inicializarSpotlightCards();

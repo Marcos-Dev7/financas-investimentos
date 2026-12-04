@@ -1,7 +1,9 @@
 export const ICON_SVG = {
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>',
     clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
-    alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>'
+    alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    eyeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12C4.8 7.8 8.2 5.8 12 5.8c3.8 0 7.2 2 9.5 6.2-2.3 4.2-5.7 6.2-9.5 6.2-3.8 0-7.2-2-9.5-6.2Z"/><circle cx="12" cy="12" r="4.1"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><line x1="4" y1="4" x2="20" y2="20" stroke-width="2.2"/></svg>',
+    eyeOpen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12C4.8 7.8 8.2 5.8 12 5.8c3.8 0 7.2 2 9.5 6.2-2.3 4.2-5.7 6.2-9.5 6.2-3.8 0-7.2-2-9.5-6.2Z"/><circle cx="12" cy="12" r="4.1"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/></svg>'
 };
 
 const CAT_COLORS = [
@@ -107,7 +109,8 @@ export function definirErroCampo(inputEl, mensagem = '') {
         erroEl.id = erroId;
         erroEl.className = 'field-error-msg hidden';
         erroEl.setAttribute('role', 'alert');
-        inputEl.insertAdjacentElement('afterend', erroEl);
+        const anchorEl = inputEl.closest('.password-input-wrap') || inputEl;
+        anchorEl.insertAdjacentElement('afterend', erroEl);
         inputEl.addEventListener('input', () => {
             if (inputEl.hasAttribute('aria-invalid')) {
                 definirErroCampo(inputEl, '');
@@ -399,4 +402,45 @@ export function fecharSidebarMobile(restaurarFoco = false) {
         ultimoFocoSidebar.focus();
     }
     ultimoFocoSidebar = null;
+}
+
+export function inicializarBotoesMostrarSenha() {
+    document.querySelectorAll('input[type="password"]').forEach(input => {
+        if (input.closest('.password-input-wrap')) return;
+        const parent = input.parentNode;
+        if (!parent) return;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'password-input-wrap';
+        parent.insertBefore(wrap, input);
+        wrap.appendChild(input);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn-toggle-password';
+        btn.setAttribute('aria-label', 'Mostrar senha');
+        btn.setAttribute('aria-pressed', 'false');
+        btn.title = 'Mostrar senha';
+        btn.innerHTML = ICON_SVG.eyeOff;
+        wrap.appendChild(btn);
+
+        const sincronizarEstado = (visivel) => {
+            input.type = visivel ? 'text' : 'password';
+            btn.setAttribute('aria-pressed', String(visivel));
+            btn.setAttribute('aria-label', visivel ? 'Ocultar senha' : 'Mostrar senha');
+            btn.title = visivel ? 'Ocultar senha' : 'Mostrar senha';
+            btn.classList.toggle('is-visible', visivel);
+            btn.innerHTML = visivel ? ICON_SVG.eyeOpen : ICON_SVG.eyeOff;
+        };
+
+        btn.addEventListener('click', () => {
+            const mostrar = input.type === 'password';
+            sincronizarEstado(mostrar);
+            input.focus({ preventScroll: true });
+        });
+
+        input.form?.addEventListener('reset', () => {
+            sincronizarEstado(false);
+        });
+    });
 }

@@ -225,6 +225,57 @@
     transition: border-color 140ms var(--ease), background-color 140ms var(--ease);
 }
 
+.password-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+}
+
+.password-input-wrap input {
+    padding-right: 48px !important;
+}
+
+.btn-toggle-password {
+    position: absolute;
+    right: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--touch-target-min);
+    height: calc(var(--touch-target-min) - 4px);
+    padding: 0;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: color 150ms var(--ease), background-color 150ms var(--ease), transform 90ms var(--ease);
+}
+
+.btn-toggle-password:hover,
+.btn-toggle-password.is-visible {
+    color: var(--accent-secondary);
+    background-color: var(--bg-hover);
+}
+
+.btn-toggle-password:active {
+    transform: translateY(-50%) scale(0.96);
+}
+
+.btn-toggle-password:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring);
+}
+
+.btn-toggle-password svg {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
+
 .form-group input[type="file"] {
     display: flex;
     align-items: center;
