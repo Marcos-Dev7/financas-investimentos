@@ -7,6 +7,7 @@ import com.marcosdev7.financas.dto.SobraMesResponseDTO;
 import com.marcosdev7.financas.repository.DespesaRepository;
 import com.marcosdev7.financas.service.CalculoService;
 import com.marcosdev7.investimentos.domain.EstrategiaCarteira;
+import com.marcosdev7.investimentos.domain.PerfilRiscoInvestimento;
 import com.marcosdev7.investimentos.dto.*;
 import com.marcosdev7.investimentos.repository.EstrategiaCarteiraRepository;
 import com.marcosdev7.openfinance.dto.InvestimentoPluggyDTO;
@@ -136,5 +137,34 @@ class InvestimentosServiceTest {
         assertThatThrownBy(() -> investimentosService.salvarEstrategia(invalid))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("100%");
+    }
+
+    @Test
+    @DisplayName("Deve aplicar perfil de risco Conservador e Arrojado com alocações e reservas recomendadas")
+    void deveAplicarPerfisDeRiscoConservadorEArrojado() {
+        Usuario pro = new Usuario(1L, "Marcos", "pro@email.com", "hash");
+        pro.alterarPlano("PRO");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(pro, null, pro.getAuthorities())
+        );
+
+        EstrategiaCarteira estrategia = new EstrategiaCarteira(1L);
+        when(estrategiaRepository.findByUsuarioId(1L)).thenReturn(Optional.of(estrategia));
+        when(despesaRepository.findByMesAndAnoAndUsuarioId(any(), anyInt(), eq(1L))).thenReturn(List.of());
+        when(mercadoDadosService.obterIndicadoresBcb()).thenReturn(new IndicadoresMercadoDTO(null, null, null, null));
+        when(mercadoDadosService.obterRadarMercado(anyList())).thenReturn(List.of());
+
+        CarteiraInvestimentosResponseDTO conservador = investimentosService.aplicarPerfilRisco(PerfilRiscoInvestimento.CONSERVADOR);
+        assertThat(conservador.perfilRisco()).isEqualTo(PerfilRiscoInvestimento.CONSERVADOR);
+        assertThat(conservador.mesesReserva()).isEqualTo(9);
+        assertThat(conservador.pctLiquidez()).isEqualTo(60);
+        assertThat(conservador.pctTesouro()).isEqualTo(30);
+        assertThat(conservador.perfisDisponiveis()).hasSize(3);
+
+        CarteiraInvestimentosResponseDTO arrojado = investimentosService.aplicarPerfilRisco(PerfilRiscoInvestimento.ARROJADO);
+        assertThat(arrojado.perfilRisco()).isEqualTo(PerfilRiscoInvestimento.ARROJADO);
+        assertThat(arrojado.mesesReserva()).isEqualTo(4);
+        assertThat(arrojado.pctAcoes()).isEqualTo(40);
+        assertThat(arrojado.pctFiis()).isEqualTo(25);
     }
 }

@@ -1,0 +1,2 @@
+ALTER TABLE estrategia_carteira
+    ADD COLUMN IF NOT EXISTS perfil_risco VARCHAR(20) NOT NULL DEFAULT 'MODERADO';

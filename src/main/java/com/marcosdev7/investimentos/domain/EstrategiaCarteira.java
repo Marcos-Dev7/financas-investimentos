@@ -19,6 +19,10 @@ public class EstrategiaCarteira {
     @Column(name = "usuario_id", nullable = false, unique = true)
     private Long usuarioId;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "perfil_risco", nullable = false, length = 20)
+    private PerfilRiscoInvestimento perfilRisco = PerfilRiscoInvestimento.MODERADO;
+
     @Column(name = "meses_reserva", nullable = false)
     private Integer mesesReserva = 6;
 
@@ -44,7 +48,16 @@ public class EstrategiaCarteira {
         this.usuarioId = usuarioId;
     }
 
-    public void atualizar(Integer mesesReserva, Integer pctLiquidez, Integer pctTesouro, Integer pctFiis, Integer pctAcoes, String tickersMonitorados) {
+    public void atualizar(
+            PerfilRiscoInvestimento perfilRisco,
+            Integer mesesReserva,
+            Integer pctLiquidez,
+            Integer pctTesouro,
+            Integer pctFiis,
+            Integer pctAcoes,
+            String tickersMonitorados
+    ) {
+        this.perfilRisco = perfilRisco != null ? perfilRisco : PerfilRiscoInvestimento.MODERADO;
         this.mesesReserva = mesesReserva;
         this.pctLiquidez = pctLiquidez;
         this.pctTesouro = pctTesouro;
@@ -52,5 +65,21 @@ public class EstrategiaCarteira {
         this.pctAcoes = pctAcoes;
         this.tickersMonitorados = tickersMonitorados;
         this.atualizadoEm = LocalDateTime.now();
+    }
+
+    public void aplicarPerfil(PerfilRiscoInvestimento perfil, String tickersCustomizados) {
+        PerfilRiscoInvestimento alvo = perfil != null ? perfil : PerfilRiscoInvestimento.MODERADO;
+        String tickers = (tickersCustomizados != null && !tickersCustomizados.isBlank())
+                ? tickersCustomizados
+                : this.tickersMonitorados;
+        atualizar(
+                alvo,
+                alvo.getMesesReservaPadrao(),
+                alvo.getPctLiquidez(),
+                alvo.getPctTesouro(),
+                alvo.getPctFiis(),
+                alvo.getPctAcoes(),
+                tickers
+        );
     }
 }

@@ -5,6 +5,7 @@ import com.marcosdev7.financas.domain.Mes;
 import com.marcosdev7.financas.repository.DespesaRepository;
 import com.marcosdev7.financas.service.CalculoService;
 import com.marcosdev7.investimentos.domain.EstrategiaCarteira;
+import com.marcosdev7.investimentos.domain.PerfilRiscoInvestimento;
 import com.marcosdev7.investimentos.dto.*;
 import com.marcosdev7.investimentos.repository.EstrategiaCarteiraRepository;
 import com.marcosdev7.openfinance.dto.InvestimentoPluggyDTO;
@@ -42,10 +43,20 @@ public class InvestimentosService {
     @Value("${app.pluggy.allowed-email:}")
     private String pluggyAllowedEmail;
 
+    public List<PerfilEstrategiaSugeridaDTO> listarPerfisDisponiveis() {
+        exigirUsuarioPro();
+        return Arrays.stream(PerfilRiscoInvestimento.values())
+                .map(PerfilEstrategiaSugeridaDTO::de)
+                .toList();
+    }
+
     public CarteiraInvestimentosResponseDTO obterResumoCarteira(BigDecimal aporteOpcional) {
         Usuario usuario = exigirUsuarioPro();
         EstrategiaCarteira estrategia = estrategiaRepository.findByUsuarioId(usuario.getId())
                 .orElseGet(() -> new EstrategiaCarteira(usuario.getId()));
+        PerfilRiscoInvestimento perfilAtivo = estrategia.getPerfilRisco() != null
+                ? estrategia.getPerfilRisco()
+                : PerfilRiscoInvestimento.MODERADO;
 
         YearMonth ym = obterMesAnoAtual();
         Mes mesAtual = Mes.values()[ym.getMonthValue() - 1];
@@ -117,13 +128,18 @@ public class InvestimentosService {
                 .orElse(List.of());
 
         List<SugestaoAporteDTO> plano = calcularPlanoAporteMensal(
-                aporteConsiderado, faltaReservaCdb, pctReservaCdb, classes, radarMercado, indicadores
+                perfilAtivo, aporteConsiderado, faltaReservaCdb, pctReservaCdb, classes, radarMercado, indicadores
         );
         List<String> alertas = gerarAlertas(
-                estrategia, gastoFixoMensal, reservaIdealCdb, saldoLiquidez, faltaReservaCdb, classes, indicadores, radarMercado
+                perfilAtivo, estrategia, gastoFixoMensal, reservaIdealCdb, saldoLiquidez, faltaReservaCdb, classes, indicadores, radarMercado
         );
+        List<PerfilEstrategiaSugeridaDTO> perfisDisponiveis = Arrays.stream(PerfilRiscoInvestimento.values())
+                .map(PerfilEstrategiaSugeridaDTO::de)
+                .toList();
 
         return new CarteiraInvestimentosResponseDTO(
+                perfilAtivo,
+                perfilAtivo.getMetodoEstrategia(),
                 estrategia.getMesesReserva(),
                 estrategia.getPctLiquidez(),
                 estrategia.getPctTesouro(),
@@ -142,7 +158,8 @@ public class InvestimentosService {
                 classes,
                 radarMercado,
                 plano,
-                alertas
+                alertas,
+                perfisDisponiveis
         );
     }
 
@@ -161,9 +178,23 @@ public class InvestimentosService {
 
         EstrategiaCarteira estrategia = estrategiaRepository.findByUsuarioId(usuario.getId())
                 .orElseGet(() -> new EstrategiaCarteira(usuario.getId()));
-        estrategia.atualizar(dto.mesesReserva(), dto.pctLiquidez(), dto.pctTesouro(), dto.pctFiis(), dto.pctAcoes(), tickersTexto);
+        PerfilRiscoInvestimento perfil = dto.perfilRisco() != null
+                ? dto.perfilRisco()
+                : (estrategia.getPerfilRisco() != null ? estrategia.getPerfilRisco() : PerfilRiscoInvestimento.MODERADO);
+        estrategia.atualizar(perfil, dto.mesesReserva(), dto.pctLiquidez(), dto.pctTesouro(), dto.pctFiis(), dto.pctAcoes(), tickersTexto);
         estrategiaRepository.save(estrategia);
 
+        return obterResumoCarteira(null);
+    }
+
+    @Transactional
+    public CarteiraInvestimentosResponseDTO aplicarPerfilRisco(PerfilRiscoInvestimento perfil) {
+        Usuario usuario = exigirUsuarioPro();
+        PerfilRiscoInvestimento alvo = perfil != null ? perfil : PerfilRiscoInvestimento.MODERADO;
+        EstrategiaCarteira estrategia = estrategiaRepository.findByUsuarioId(usuario.getId())
+                .orElseGet(() -> new EstrategiaCarteira(usuario.getId()));
+        estrategia.aplicarPerfil(alvo, null);
+        estrategiaRepository.save(estrategia);
         return obterResumoCarteira(null);
     }
 
@@ -189,6 +220,7 @@ public class InvestimentosService {
     }
 
     private List<SugestaoAporteDTO> calcularPlanoAporteMensal(
+            PerfilRiscoInvestimento perfil,
             BigDecimal aporteTotal,
             BigDecimal faltaReservaCdb,
             BigDecimal pctReservaCdb,
@@ -203,11 +235,11 @@ public class InvestimentosService {
         List<SugestaoAporteDTO> plano = new ArrayList<>();
         BigDecimal restante = aporteTotal;
 
-        // Se Reserva de Emergência em CDB estiver incompleta, prioriza 60% (ou até completar) nela
+        // Prioridade da Reserva de Emergência em CDB varia conforme o perfil de risco (Conservador 80%, Moderado 60%, Arrojado 40%)
         if (faltaReservaCdb.compareTo(new BigDecimal("20.00")) >= 0) {
             BigDecimal fracaoReserva = pctReservaCdb.compareTo(new BigDecimal("50.0")) < 0
-                    ? new BigDecimal("0.60")
-                    : new BigDecimal("0.40");
+                    ? perfil.getFracaoPrioridadeReserva()
+                    : perfil.getFracaoPrioridadeReserva().subtract(new BigDecimal("0.15")).max(new BigDecimal("0.25"));
             BigDecimal alocarCdb = aporteTotal.multiply(fracaoReserva).setScale(2, RoundingMode.HALF_UP).min(faltaReservaCdb);
             if (alocarCdb.compareTo(new BigDecimal("10.00")) >= 0) {
                 String cdiInfo = indicadores.cdiAnual() != null ? " (CDI hoje " + indicadores.cdiAnual() + "% a.a.)" : "";
@@ -217,7 +249,7 @@ public class InvestimentosService {
                         "CDB-DI",
                         alocarCdb,
                         null,
-                        "Prioridade para reforçar sua Reserva de Emergência" + cdiInfo
+                        "Perfil " + perfil.getTitulo() + ": prioridade para Reserva de Emergência" + cdiInfo
                 ));
                 restante = restante.subtract(alocarCdb);
             }
@@ -318,6 +350,7 @@ public class InvestimentosService {
     }
 
     private List<String> gerarAlertas(
+            PerfilRiscoInvestimento perfil,
             EstrategiaCarteira estrategia,
             BigDecimal gastoFixoMensal,
             BigDecimal reservaIdealCdb,
@@ -328,6 +361,8 @@ public class InvestimentosService {
             List<AtivoMercadoDTO> radar
     ) {
         List<String> alertas = new ArrayList<>();
+        alertas.add("Estratégia ativa (" + perfil.getTitulo() + "): " + perfil.getMetodoEstrategia() + ".");
+
         if (gastoFixoMensal.compareTo(BigDecimal.ZERO) == 0) {
             alertas.add("Marque suas contas essenciais como Fixa no Painel para calcularmos sua Reserva de Emergência em CDB automaticamente.");
         } else if (faltaReservaCdb.compareTo(BigDecimal.ZERO) > 0) {
@@ -341,9 +376,11 @@ public class InvestimentosService {
             alertas.add("CDI em " + indicadores.cdiAnual() + "% a.a.: CDBs 100%+ CDI e Tesouro seguem com retorno real elevado.");
         }
 
+        BigDecimal bandaNegativa = perfil.getBandaToleranciaPp().negate();
         for (ClasseAlocacaoDTO c : classes) {
-            if (c.desvioPct().compareTo(new BigDecimal("-5.0")) <= 0) {
-                alertas.add(c.nome() + " está " + c.desvioPct().abs() + " p.p. abaixo do objetivo (" + c.pctAtual() + "% vs " + c.pctAlvo() + "%).");
+            if (c.desvioPct().compareTo(bandaNegativa) <= 0) {
+                alertas.add("Gatilho de rebalanceamento (" + perfil.getBandaToleranciaPp() + " p.p.): "
+                        + c.nome() + " está " + c.desvioPct().abs() + " p.p. abaixo do objetivo (" + c.pctAtual() + "% vs " + c.pctAlvo() + "%).");
             }
         }
 

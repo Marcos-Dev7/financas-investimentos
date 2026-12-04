@@ -1,9 +1,13 @@
 package com.marcosdev7.investimentos.dto;
 
+import com.marcosdev7.investimentos.domain.PerfilRiscoInvestimento;
+
 import java.math.BigDecimal;
 import java.util.List;
 
 public record CarteiraInvestimentosResponseDTO(
+        PerfilRiscoInvestimento perfilRisco,
+        String metodoEstrategia,
         Integer mesesReserva,
         Integer pctLiquidez,
         Integer pctTesouro,
@@ -22,5 +26,6 @@ public record CarteiraInvestimentosResponseDTO(
         List<ClasseAlocacaoDTO> classes,
         List<AtivoMercadoDTO> radarMercado,
         List<SugestaoAporteDTO> planoAporteMensal,
-        List<String> alertas
+        List<String> alertas,
+        List<PerfilEstrategiaSugeridaDTO> perfisDisponiveis
 ) {}
