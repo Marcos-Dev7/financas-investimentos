@@ -61,26 +61,38 @@ public class TokenService {
         }
     }
 
+    public record TokenClaims(String email, Long tokenVersion) {}
+
     public String gerarToken(Usuario usuario) {
         Algorithm algorithm = Algorithm.HMAC256(resolverChave());
+        long tokenVersion = usuario.getTokenVersion() != null ? usuario.getTokenVersion() : 0L;
         return JWT.create()
                 .withIssuer(ISSUER)
                 .withSubject(usuario.getEmail())
                 .withClaim("id", usuario.getId())
                 .withClaim("nome", usuario.getNome())
+                .withClaim("tv", tokenVersion)
                 .withExpiresAt(Instant.now().plus(24, ChronoUnit.HOURS))
                 .sign(algorithm);
     }
 
     public String validarToken(String tokenJWT) {
+        TokenClaims claims = validarTokenComVersao(tokenJWT);
+        return claims != null ? claims.email() : null;
+    }
+
+    public TokenClaims validarTokenComVersao(String tokenJWT) {
         try {
             Algorithm algorithm = Algorithm.HMAC256(resolverChave());
-            return JWT.require(algorithm)
+            var decoded = JWT.require(algorithm)
                     .withIssuer(ISSUER)
                     .acceptLeeway(60)
                     .build()
-                    .verify(tokenJWT)
-                    .getSubject();
+                    .verify(tokenJWT);
+            Long tv = decoded.getClaim("tv").isMissing() || decoded.getClaim("tv").isNull()
+                    ? null
+                    : decoded.getClaim("tv").asLong();
+            return new TokenClaims(decoded.getSubject(), tv);
         } catch (JWTVerificationException exception) {
             return null;
         }

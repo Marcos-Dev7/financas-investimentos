@@ -10,5 +10,6 @@ public interface MensageriaVinculoRepository extends JpaRepository<MensageriaVin
     Optional<MensageriaVinculo> findByUsuarioId(Long usuarioId);
     Optional<MensageriaVinculo> findByCodigoVinculacao(String codigoVinculacao);
     Optional<MensageriaVinculo> findByCanalAndChatIdAndAtivoTrue(String canal, String chatId);
+    List<MensageriaVinculo> findAllByCanalAndChatIdAndAtivoTrue(String canal, String chatId);
     List<MensageriaVinculo> findByAtivoTrueAndNotificarVencimentosTrue();
 }

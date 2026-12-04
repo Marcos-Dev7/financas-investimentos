@@ -112,5 +112,28 @@ class MensageriaServiceTest {
         String respResumo = mensageriaService.processarComandoTexto("TELEGRAM", "99999", "/resumo");
         assertThat(respResumo).contains("Sobra livre prevista");
         assertThat(respResumo).contains("ESTOURADO");
+
+        // Valor acima do limite deve ser rejeitado com mensagem amigável
+        String respValorExtremo = mensageriaService.processarComandoTexto("TELEGRAM", "99999", "/gastei 999999999999 Teste");
+        assertThat(respValorExtremo).contains("valor válido");
+
+        // Código de vinculação expirado deve ser rejeitado
+        MensageriaVinculo expVinculo = new MensageriaVinculo(dono);
+        expVinculo.prepararCodigoVinculacao("EXP999", java.time.LocalDateTime.now().minusMinutes(1));
+        when(vinculoRepository.findByCodigoVinculacao("EXP999")).thenReturn(Optional.of(expVinculo));
+        String respExp = mensageriaService.processarComandoTexto("TELEGRAM", "88888", "/vincular EXP999");
+        assertThat(respExp).contains("expirado");
+
+        // Notificação Pluggy deve ir apenas para pluggyAllowedEmail, não para outro usuário PRO
+        Usuario outroPro = new Usuario(2L, "Outro PRO", "outropro@email.com", "hash");
+        outroPro.alterarPlano("PRO");
+        MensageriaVinculo vinculoOutro = new MensageriaVinculo(outroPro);
+        vinculoOutro.vincularChat("TELEGRAM", "77777");
+        ReflectionTestUtils.setField(mensageriaService, "pluggyAllowedEmail", "dono@email.com");
+        when(telegramCanal.isHabilitado()).thenReturn(true);
+        when(vinculoRepository.findByAtivoTrueAndNotificarVencimentosTrue()).thenReturn(java.util.List.of(vinculoOutro));
+
+        mensageriaService.notificarEventoPluggy("Nubank", "item/updated");
+        verify(telegramCanal, never()).enviarMensagem(eq("77777"), anyString());
     }
 }

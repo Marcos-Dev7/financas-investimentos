@@ -35,37 +35,52 @@
             <div class="panel-header">
                 <div>
                     <h2>Política de Privacidade e Cookies (LGPD)</h2>
-                    <p class="panel-subtitle">Em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018) &bull; Novembro de 2026</p>
+                    <p class="panel-subtitle">Em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018) &bull; Versão 2026-12 (Dezembro de 2026)</p>
                 </div>
             </div>
 
             <div class="legal-content">
-                <h3>1. Dados Pessoais Coletados</h3>
-                <p>Coletamos apenas os dados necessários para oferecer o serviço e proteger o acesso à sua conta:</p>
+                <h3>1. Controlador e Encarregado (DPO)</h3>
+                <p>O tratamento de dados pessoais do <strong>FinancialFamily</strong> é administrado pela equipe responsável pela plataforma. Para exercer direitos previstos na LGPD, tirar dúvidas ou reportar incidentes de segurança, entre em contato com o Encarregado pelo Tratamento de Dados Pessoais (DPO) pelo canal oficial de suporte da plataforma ou pelo e-mail de contato divulgado pelo administrador do ambiente.</p>
+
+                <h3>2. Dados Pessoais Coletados (Minimização)</h3>
+                <p>Coletamos apenas os dados estritamente necessários para prestar o serviço e proteger o acesso à conta (não coletamos CPF, RG ou números de cartão de crédito):</p>
                 <ul>
-                    <li><strong>Identificação e Acesso:</strong> nome completo, endereço de e-mail e credenciais de autenticação protegidas por criptografia (senhas nunca são armazenadas em texto legível).</li>
-                    <li><strong>Canais de Recuperação e Segurança (opcionais):</strong> telefone, e-mail secundário de recuperação e configurações de verificação em dois fatores.</li>
-                    <li><strong>Registros Financeiros:</strong> receitas, despesas, categorias e status de pagamento informados voluntariamente pelo usuário.</li>
-                    <li><strong>Foto de Perfil (opcional):</strong> imagem enviada pelo usuário para exibição no avatar da conta.</li>
+                    <li><strong>Identificação e Acesso:</strong> nome completo, endereço de e-mail, senha protegida por hash BCrypt e registro da data/versão de aceite dos Termos.</li>
+                    <li><strong>Canais de Recuperação e Segurança (opcionais):</strong> telefone, e-mail secundário de recuperação e configurações de 2FA (E-mail ou segredo TOTP).</li>
+                    <li><strong>Registros Financeiros:</strong> receitas, despesas, orçamentos, metas, estratégia de investimentos e extratos importados voluntariamente (CSV, OFX, PDF).</li>
+                    <li><strong>Mensageria e Integrações Opcionais:</strong> identificador de chat no Telegram/WhatsApp quando você vincula o bot, e consulta opcional Open Finance apenas para a conta explicitamente autorizada no servidor.</li>
+                    <li><strong>Foto de Perfil (opcional):</strong> imagem JPEG/PNG/WEBP enviada voluntariamente para o avatar.</li>
                 </ul>
 
-                <h3>2. Finalidade e Base Legal</h3>
-                <p>Os dados são tratados exclusivamente para a prestação do serviço solicitado pelo titular (art. 7º, V da LGPD) e para prevenção a fraudes e proteção do acesso à conta (art. 7º, IX), incluindo envio de códigos de confirmação, recuperação de senha e convites familiares.</p>
+                <h3>3. Finalidade e Base Legal</h3>
+                <p>Os dados são tratados para execução do serviço solicitado pelo titular (art. 7º, V da LGPD), prevenção a fraudes e proteção da conta (art. 7º, IX), e mediante consentimento expresso quando aplicável para funcionalidades opcionais (art. 7º, I), como alertas por mensageria, persistência de preferências e análise educacional por IA.</p>
 
-                <h3>3. Cookies e Preferências de Sessão</h3>
+                <h3>4. Cookies e Sessão</h3>
                 <ul>
-                    <li><strong>Cookies Essenciais (sempre ativos):</strong> utilizados para registrar sua escolha de privacidade e manter a sessão ativa apenas na aba atual, impedindo login automático em novas abas sem autorização.</li>
-                    <li><strong>Cookies de Preferências / Persistência (opcionais):</strong> ativados somente com o seu consentimento expresso e quando você marca a opção <em>"Manter conectado neste navegador"</em> no login.</li>
+                    <li><strong>Cookies Essenciais e de Sessão (<code>ff_session</code>):</strong> cookie <code>HttpOnly</code> com proteção <code>SameSite=Lax</code> e <code>Secure</code> (em HTTPS), usado apenas quando você marca <em>"Manter conectado"</em>, sem armazenar tokens de autenticação em <code>localStorage</code>.</li>
+                    <li><strong>Preferências de Cookies:</strong> registram sua escolha entre cookies essenciais ou opcionais de interface (tema claro/escuro).</li>
                 </ul>
 
-                <h3>4. Segurança da Informação</h3>
-                <p>Adotamos medidas técnicas e administrativas compatíveis com as boas práticas de mercado para proteger seus dados contra acessos não autorizados, perda ou alteração indevida, incluindo comunicação criptografada, isolamento de dados por conta, proteção contra tentativas abusivas de acesso e suporte à verificação em dois fatores.</p>
+                <h3>5. Operadores Externos e Transferência Internacional (Art. 33)</h3>
+                <p>Não vendemos nem cedemos dados para publicidade. Alguns recursos utilizam operadores externos que podem envolver transferência internacional de dados (EUA ou União Europeia), observando salvaguardas adequadas:</p>
+                <ul>
+                    <li><strong>Brevo / SMTP:</strong> entrega de códigos de verificação, 2FA, convites familiares e recuperação de senha/SMS (União Europeia/França ou servidor SMTP configurado).</li>
+                    <li><strong>Google Gemini API (Consultor IA — PRO):</strong> recebe exclusivamente métricas financeiras agregadas e anonimizadas (perfil de risco, percentuais de carteira e pergunta opcional) para gerar orientações educacionais — nunca enviamos nome, e-mail, CPF ou senhas à IA.</li>
+                    <li><strong>Pluggy Open Finance (quando habilitado ao titular autorizado):</strong> leitura de saldos, faturas e ativos conectados no ambiente autorizado.</li>
+                    <li><strong>Telegram Bot API / Meta WhatsApp Cloud API (quando vinculados pelo usuário):</strong> entrega de alertas de vencimento e registro de comandos financeiros.</li>
+                    <li><strong>Google Fonts e APIs Públicas de Mercado (BCB, Tesouro Direto, B3/Yahoo/Brapi):</strong> carregamento tipográfico e consulta de cotações públicas sem envio de dados pessoais identificáveis.</li>
+                </ul>
 
-                <h3>5. Compartilhamento de Dados</h3>
-                <p>Não comercializamos nem cedemos seus dados pessoais a terceiros para fins publicitários. O compartilhamento no <strong>Módulo Família</strong> ocorre apenas com os membros explicitamente aceitos no seu grupo familiar e respeita as opções individuais de compartilhamento de renda e despesas.</p>
+                <h3>6. Segurança, Retenção e Incidentes</h3>
+                <ul>
+                    <li><strong>Proteção:</strong> senhas com BCrypt, isolamento por conta, revogação de sessão por versão de token, bloqueio contra força bruta, cabeçalhos CSP/HSTS e trilha de auditoria de eventos de segurança.</li>
+                    <li><strong>Retenção e Descarte:</strong> contas criadas e não verificadas em até <strong>7 dias</strong> são removidas automaticamente. Backups técnicos do banco permanecem retidos e criptografados por até <strong>14 dias</strong> para continuidade operacional, sendo descartados após esse prazo.</li>
+                    <li><strong>Incidentes (Art. 48):</strong> mantemos registro de eventos críticos para detecção rápida e, em caso de incidente relevante envolvendo dados pessoais, notificaremos a ANPD e os titulares afetados em prazo razoável com medidas de mitigação.</li>
+                </ul>
 
-                <h3>6. Direitos do Titular (LGPD)</h3>
-                <p>A qualquer momento, você pode consultar, corrigir ou atualizar seus dados em <strong>Minha Conta</strong>, ajustar suas preferências de cookies ou solicitar a <strong>exclusão definitiva</strong> da sua conta e de todos os registros vinculados diretamente pelo sistema.</p>
+                <h3>7. Direitos do Titular (Art. 18 da LGPD)</h3>
+                <p>Em <strong>Minha Conta</strong>, você pode a qualquer momento acessar e corrigir seus dados, ajustar permissões familiares e de cookies, baixar uma cópia completa dos seus dados em formato estruturado JSON (<strong>Exportar Meus Dados — Portabilidade</strong>) ou realizar a <strong>exclusão definitiva</strong> da sua conta e registros vinculados.</p>
             </div>
         </article>
     </main>

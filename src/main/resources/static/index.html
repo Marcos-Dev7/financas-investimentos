@@ -13,10 +13,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=5.4">
-    <link rel="stylesheet" href="/css/layout.css?v=5.4">
-    <link rel="stylesheet" href="/css/components.css?v=5.4">
-    <link rel="stylesheet" href="/css/reactbits.css?v=5.4">
+    <link rel="stylesheet" href="/css/tokens.css?v=5.5">
+    <link rel="stylesheet" href="/css/layout.css?v=5.5">
+    <link rel="stylesheet" href="/css/components.css?v=5.5">
+    <link rel="stylesheet" href="/css/reactbits.css?v=5.5">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -212,6 +212,16 @@
                             <small id="regMatchHint" class="match-hint" aria-live="polite"></small>
                         </div>
 
+                        <div class="form-group">
+                            <label class="checkbox-inline" for="regAceiteTermos">
+                                <input type="checkbox" id="regAceiteTermos" required>
+                                <span>
+                                    Li e concordo com os <a href="/termos.html" target="_blank" rel="noopener noreferrer" class="legal-inline-link">Termos de Uso</a>
+                                    e a <a href="/privacidade.html" target="_blank" rel="noopener noreferrer" class="legal-inline-link">Política de Privacidade (LGPD)</a>.
+                                </span>
+                            </label>
+                        </div>
+
                         <button type="submit" class="btn btn-primary btn-block btn-lg" id="btnSubmitRegister">
                             Criar Conta e Receber Código
                         </button>
@@ -296,6 +306,11 @@
                         <div class="auth-form-header">
                             <h2>Definir nova senha</h2>
                             <p>Informe o código ou token recebido e cadastre sua nova senha.</p>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="resetIdentificadorInput">E-mail ou telefone (obrigatório para código SMS de 6 dígitos)</label>
+                            <input type="text" id="resetIdentificadorInput" maxlength="100" autocomplete="username" placeholder="Ex.: seu@email.com ou (11) 99999-9999">
                         </div>
 
                         <div class="form-group">
@@ -906,6 +921,7 @@
                                         <p class="panel-subtitle">Ajuste suas preferências de cookies neste navegador ou encerre sua sessão atual</p>
                                     </div>
                                     <div class="action-group">
+                                        <button type="button" class="btn btn-outline btn-sm" id="btnExportarMeusDados">Exportar Meus Dados (JSON)</button>
                                         <button type="button" class="btn btn-outline btn-sm" id="btnAbrirCookiesConta">Preferências de Cookies</button>
                                         <button type="button" class="btn btn-danger-ghost btn-sm" id="btnLogoutConta">Sair da Conta</button>
                                     </div>
@@ -1904,6 +1920,6 @@
 
     <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=5.4"></script>
+    <script type="module" src="/js/main.js?v=5.5"></script>
 </body>
 </html>

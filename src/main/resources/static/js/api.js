@@ -1,4 +1,4 @@
-import { API_BASE, state } from './state.js?v=5.4';
+import { API_BASE, state } from './state.js?v=5.5';
 
 let onUnauthorizedCallback = null;
 
@@ -10,6 +10,7 @@ export async function apiFetch(path, options = {}) {
     const isFormData = options.body instanceof FormData;
     const headers = {
         ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+        'X-FF-Client': 'web',
         ...(options.headers || {})
     };
 
@@ -18,6 +19,7 @@ export async function apiFetch(path, options = {}) {
     }
 
     const response = await fetch(`${API_BASE}${path}`, {
+        credentials: 'same-origin',
         ...options,
         headers
     });

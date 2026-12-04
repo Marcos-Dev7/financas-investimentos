@@ -18,5 +18,14 @@ public record CadastroUsuarioDTO(
         String senha,
 
         @NotBlank(message = "A confirmação de senha é obrigatória")
-        String confirmacaoSenha
-) {}
+        String confirmacaoSenha,
+
+        Boolean aceitarTermos,
+
+        @Size(max = 20)
+        String versaoTermos
+) {
+    public CadastroUsuarioDTO(String nome, String email, String senha, String confirmacaoSenha) {
+        this(nome, email, senha, confirmacaoSenha, true, "2026-12");
+    }
+}

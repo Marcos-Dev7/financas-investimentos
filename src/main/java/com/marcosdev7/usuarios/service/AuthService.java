@@ -1,5 +1,6 @@
 package com.marcosdev7.usuarios.service;
 
+import com.marcosdev7.seguranca.AuditoriaSegurancaService;
 import com.marcosdev7.usuarios.domain.Usuario;
 import com.marcosdev7.usuarios.dto.*;
 import com.marcosdev7.usuarios.repository.UsuarioRepository;
@@ -8,7 +9,9 @@ import com.marcosdev7.usuarios.validation.ValidadorSenha;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -36,6 +39,8 @@ public class AuthService {
     private static final int MAX_TENTATIVAS_LOGIN = 5;
     private static final int MINUTOS_BLOQUEIO_LOGIN = 15;
     private static final int MAX_TENTATIVAS_VERIFICACAO_EMAIL = 5;
+    private static final int MAX_TENTATIVAS_RECUPERACAO = 5;
+    private static final int DIAS_RETENCAO_NAO_VERIFICADO = 7;
     private static final int MAX_FOTO_BASE64_LEN = 750_000;
     private static final Pattern FOTO_PERFIL_PATTERN =
             Pattern.compile("^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$");
@@ -49,26 +54,40 @@ public class AuthService {
     private String pluggyAllowedEmail;
     private final TotpService totpService;
 
+    @Autowired(required = false)
+    private AuditoriaSegurancaService auditoriaService;
+
     @Transactional
     public CadastroResponseDTO registrar(CadastroUsuarioDTO dto) {
+        if (!Boolean.TRUE.equals(dto.aceitarTermos())) {
+            throw new IllegalArgumentException("É necessário aceitar os Termos de Uso e a Política de Privacidade para criar uma conta.");
+        }
         String emailNormalizado = dto.email().trim().toLowerCase();
 
         ValidadorSenha.validarForcaEConfirmacao(dto.senha(), dto.confirmacaoSenha());
+
+        if (usuarioRepository.findByEmailPendenteIgnoreCase(emailNormalizado).isPresent()) {
+            throw new IllegalArgumentException("Este e-mail já está em processo de confirmação em outra conta.");
+        }
 
         Usuario usuarioExistente = usuarioRepository.findByEmail(emailNormalizado).orElse(null);
         if (usuarioExistente != null) {
             if (Boolean.TRUE.equals(usuarioExistente.getEmailVerificado())) {
                 throw new IllegalArgumentException("Este e-mail já está cadastrado");
             }
+            if (!passwordEncoder.matches(dto.senha(), usuarioExistente.getSenha())) {
+                throw new IllegalArgumentException("Já existe um cadastro pendente de verificação para este e-mail. Use a mesma senha ou reenvie o código na tela de login.");
+            }
             usuarioExistente.atualizarNome(dto.nome().trim());
-            usuarioExistente.atualizarSenha(passwordEncoder.encode(dto.senha()));
-            return gerarEEnviarCodigo(usuarioExistente);
+            usuarioExistente.registrarAceiteTermos(dto.versaoTermos());
+            return gerarEEnviarCodigo(usuarioExistente, emailNormalizado);
         }
 
         String senhaCriptografada = passwordEncoder.encode(dto.senha());
         Usuario novoUsuario = new Usuario(dto.nome().trim(), emailNormalizado, senhaCriptografada);
+        novoUsuario.registrarAceiteTermos(dto.versaoTermos());
 
-        return gerarEEnviarCodigo(novoUsuario);
+        return gerarEEnviarCodigo(novoUsuario, emailNormalizado);
     }
 
     @Transactional(dontRollbackOn = IllegalArgumentException.class)
@@ -77,11 +96,15 @@ public class AuthService {
         String codigoLimpo = dto.codigo().trim();
 
         Usuario usuario = usuarioRepository.findByEmail(emailNormalizado)
-                .orElseThrow(() -> new IllegalArgumentException("Usuário não encontrado para o e-mail informado"));
+                .orElse(null);
+        boolean ehTrocaEmailPendente = false;
 
-        if (Boolean.TRUE.equals(usuario.getEmailVerificado())) {
-            String token = tokenService.gerarToken(usuario);
-            return paraAuthResponse(token, usuario);
+        if (usuario == null) {
+            usuario = usuarioRepository.findByEmailPendenteIgnoreCase(emailNormalizado)
+                    .orElseThrow(() -> new IllegalArgumentException("Usuário não encontrado para o e-mail informado"));
+            ehTrocaEmailPendente = true;
+        } else if (Boolean.TRUE.equals(usuario.getEmailVerificado())) {
+            throw new IllegalArgumentException("Este e-mail já foi verificado. Faça login normalmente com sua senha.");
         }
 
         if (usuario.getCodigoExpiracao() == null || LocalDateTime.now().isAfter(usuario.getCodigoExpiracao())) {
@@ -112,8 +135,15 @@ public class AuthService {
             throw new IllegalArgumentException("Código de verificação inválido");
         }
 
-        usuario.confirmarEmail();
+        if (ehTrocaEmailPendente) {
+            usuario.confirmarEmailPendente();
+            usuario.incrementarTokenVersion();
+        } else {
+            usuario.confirmarEmail();
+        }
         usuarioRepository.save(usuario);
+        registrarAuditoria(usuario.getId(), usuario.getEmail(), "EMAIL_VERIFICADO",
+                ehTrocaEmailPendente ? "Novo e-mail confirmado" : "Cadastro confirmado");
 
         String token = tokenService.gerarToken(usuario);
         return paraAuthResponse(token, usuario);
@@ -123,6 +153,19 @@ public class AuthService {
     public CadastroResponseDTO reenviarCodigo(ReenviarCodigoDTO dto) {
         String emailNormalizado = dto.email().trim().toLowerCase();
 
+        Usuario pendente = usuarioRepository.findByEmailPendenteIgnoreCase(emailNormalizado).orElse(null);
+        if (pendente != null) {
+            String codigo = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
+            pendente.definirEmailPendente(emailNormalizado, codigo, LocalDateTime.now().plusMinutes(MINUTOS_EXPIRACAO_CODIGO));
+            usuarioRepository.save(pendente);
+            boolean enviado = emailService.enviarCodigoVerificacao(emailNormalizado, pendente.getNome(), codigo);
+            return new CadastroResponseDTO(
+                    enviado ? "Reenviamos o código de 6 dígitos para o novo e-mail."
+                            : "Falha ao enviar o código no provedor. Tente novamente em instantes.",
+                    emailNormalizado, true, enviado, null
+            );
+        }
+
         Usuario usuario = usuarioRepository.findByEmail(emailNormalizado)
                 .orElseThrow(() -> new IllegalArgumentException("Nenhuma conta encontrada com este e-mail"));
 
@@ -130,7 +173,7 @@ public class AuthService {
             throw new IllegalArgumentException("Este e-mail já foi verificado. Você já pode fazer login.");
         }
 
-        return gerarEEnviarCodigo(usuario);
+        return gerarEEnviarCodigo(usuario, usuario.getEmail());
     }
 
     @Transactional(dontRollbackOn = BadCredentialsException.class)
@@ -150,10 +193,12 @@ public class AuthService {
             usuario.registrarFalhaLogin(MAX_TENTATIVAS_LOGIN, MINUTOS_BLOQUEIO_LOGIN);
             usuarioRepository.save(usuario);
             if (usuario.estaBloqueadoParaLogin(LocalDateTime.now())) {
+                registrarAuditoria(usuario.getId(), usuario.getEmail(), "LOGIN_BLOQUEADO", "Bloqueio por tentativas inválidas");
                 throw new BadCredentialsException(
                         "Conta temporariamente bloqueada por " + MINUTOS_BLOQUEIO_LOGIN
                                 + " minutos após múltiplas tentativas inválidas.");
             }
+            registrarAuditoria(usuario.getId(), usuario.getEmail(), "LOGIN_FALHA", "Senha incorreta");
             throw new BadCredentialsException("E-mail ou senha inválidos");
         }
 
@@ -193,6 +238,7 @@ public class AuthService {
             );
         }
 
+        registrarAuditoria(usuario.getId(), usuario.getEmail(), "LOGIN_SUCESSO", "Autenticação concluída");
         String token = tokenService.gerarToken(usuario);
         return paraAuthResponse(token, usuario);
     }
@@ -239,6 +285,7 @@ public class AuthService {
 
         usuario.limparDesafio2Fa();
         usuarioRepository.save(usuario);
+        registrarAuditoria(usuario.getId(), usuario.getEmail(), "LOGIN_2FA_SUCESSO", "2FA validado");
 
         String token = tokenService.gerarToken(usuario);
         return paraAuthResponse(token, usuario);
@@ -249,7 +296,9 @@ public class AuthService {
         Usuario usuario = carregarUsuarioAutenticadoDoBanco();
         validarSenhaAtual(dto.senhaAtual(), usuario);
         usuario.ativar2FaEmail();
+        usuario.incrementarTokenVersion();
         usuarioRepository.save(usuario);
+        registrarAuditoria(usuario.getId(), usuario.getEmail(), "2FA_ATIVADO", "Tipo EMAIL");
         return paraUsuarioResponse(usuario);
     }
 
@@ -277,7 +326,9 @@ public class AuthService {
         }
 
         usuario.confirmarTotp();
+        usuario.incrementarTokenVersion();
         usuarioRepository.save(usuario);
+        registrarAuditoria(usuario.getId(), usuario.getEmail(), "2FA_ATIVADO", "Tipo APP TOTP");
         return paraUsuarioResponse(usuario);
     }
 
@@ -286,8 +337,28 @@ public class AuthService {
         Usuario usuario = carregarUsuarioAutenticadoDoBanco();
         validarSenhaAtual(dto.senhaAtual(), usuario);
         usuario.desativar2Fa();
+        usuario.incrementarTokenVersion();
         usuarioRepository.save(usuario);
+        registrarAuditoria(usuario.getId(), usuario.getEmail(), "2FA_DESATIVADO", "Segundo fator removido");
         return paraUsuarioResponse(usuario);
+    }
+
+    @Transactional
+    public void encerrarSessaoAtual() {
+        Usuario autenticado = obterUsuarioAutenticado();
+        if (autenticado == null) {
+            return;
+        }
+        Usuario usuario = usuarioRepository.findById(autenticado.getId()).orElse(autenticado);
+        usuario.incrementarTokenVersion();
+        usuarioRepository.save(usuario);
+        registrarAuditoria(usuario.getId(), usuario.getEmail(), "LOGOUT", "Sessão encerrada com revogação de JWT");
+    }
+
+    public AuthResponseDTO obterSessaoAtualComToken() {
+        Usuario usuario = carregarUsuarioAutenticadoDoBanco();
+        String token = tokenService.gerarToken(usuario);
+        return paraAuthResponse(token, usuario);
     }
 
     public UsuarioResponseDTO obterPerfilAtual() {
@@ -312,6 +383,13 @@ public class AuthService {
         }
         if (usuario.isPro()) {
             return true;
+        }
+        return isDonoOpenFinance(usuario, ownerEmailConfigurado);
+    }
+
+    public static boolean isDonoOpenFinance(Usuario usuario, String ownerEmailConfigurado) {
+        if (usuario == null || !Boolean.TRUE.equals(usuario.getEmailVerificado())) {
+            return false;
         }
         return ownerEmailConfigurado != null && !ownerEmailConfigurado.isBlank()
                 && usuario.getEmail() != null
@@ -342,15 +420,15 @@ public class AuthService {
 
         usuario.atualizarNome(dto.nome());
 
-        boolean emailAlterado = false;
+        String novoEmailPendente = null;
         if (dto.email() != null && !dto.email().isBlank()) {
             String novoEmail = dto.email().trim().toLowerCase();
             if (!novoEmail.equals(usuario.getEmail())) {
-                if (usuarioRepository.existsByEmail(novoEmail)) {
+                if (usuarioRepository.existsByEmail(novoEmail)
+                        || usuarioRepository.findByEmailPendenteIgnoreCase(novoEmail).filter(u -> !u.getId().equals(usuario.getId())).isPresent()) {
                     throw new IllegalArgumentException("Este e-mail já está em uso por outra conta");
                 }
-                usuario.atualizarEmail(novoEmail);
-                emailAlterado = true;
+                novoEmailPendente = novoEmail;
             }
         }
 
@@ -381,9 +459,13 @@ public class AuthService {
             usuario.atualizarEmailRecuperacao(recLimpo);
         }
 
-        if (emailAlterado) {
-            gerarEEnviarCodigo(usuario);
-            return paraAuthResponse(null, usuario);
+        if (novoEmailPendente != null) {
+            String codigo = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
+            usuario.definirEmailPendente(novoEmailPendente, codigo, LocalDateTime.now().plusMinutes(MINUTOS_EXPIRACAO_CODIGO));
+            usuarioRepository.save(usuario);
+            emailService.enviarCodigoVerificacao(novoEmailPendente, usuario.getNome(), codigo);
+            registrarAuditoria(usuario.getId(), usuario.getEmail(), "EMAIL_TROCA_SOLICITADA", "Novo e-mail pendente de confirmação");
+            return new AuthResponseDTO(null, usuario.getId(), usuario.getNome(), novoEmailPendente, usuario.getFotoPerfil());
         }
 
         Usuario salvo = usuarioRepository.save(usuario);
@@ -405,12 +487,15 @@ public class AuthService {
         ValidadorSenha.validarForcaEConfirmacao(dto.novaSenha(), dto.confirmacaoNovaSenha());
 
         usuario.atualizarSenha(passwordEncoder.encode(dto.novaSenha()));
+        usuario.incrementarTokenVersion();
         usuarioRepository.save(usuario);
+        registrarAuditoria(usuario.getId(), usuario.getEmail(), "TROCA_SENHA", "Senha alterada pelo usuário");
     }
 
     @Transactional
     public void excluirMinhaConta() {
         Usuario autenticado = exigirUsuarioAutenticado();
+        registrarAuditoria(autenticado.getId(), autenticado.getEmail(), "EXCLUSAO_CONTA", "Titular solicitou exclusão permanente");
         usuarioRepository.deleteById(autenticado.getId());
     }
 
@@ -443,6 +528,7 @@ public class AuthService {
 
             boolean smsEnviado = emailService.enviarSmsCodigoRecuperacao(usuario.getTelefone(), codigoSms);
             if (smsEnviado) {
+                registrarAuditoria(usuario.getId(), usuario.getEmail(), "RESET_SOLICITADO", "Canal TELEFONE SMS");
                 return new EsqueciSenhaResponseDTO(
                         "Enviamos um código de 6 dígitos via SMS para o telefone cadastrado.",
                         false,
@@ -450,13 +536,18 @@ public class AuthService {
                 );
             }
 
+            String tokenFallback = UUID.randomUUID().toString();
+            usuario.definirTokenRecuperacao(tokenFallback, LocalDateTime.now().plusMinutes(MINUTOS_EXPIRACAO_RECUPERACAO));
+            usuarioRepository.save(usuario);
+
             String emailFallback = (usuario.getEmailRecuperacao() != null && !usuario.getEmailRecuperacao().isBlank())
                     ? usuario.getEmailRecuperacao()
                     : usuario.getEmail();
-            String linkFallback = baseLimpa + "/?resetToken=" + codigoSms;
-            boolean emailEnviado = emailService.enviarLinkRecuperacaoSenha(emailFallback, usuario.getNome(), linkFallback, codigoSms);
+            String linkFallback = baseLimpa + "/#resetToken=" + tokenFallback;
+            boolean emailEnviado = emailService.enviarLinkRecuperacaoSenha(emailFallback, usuario.getNome(), linkFallback, tokenFallback);
+            registrarAuditoria(usuario.getId(), usuario.getEmail(), "RESET_SOLICITADO", "Canal TELEFONE fallback EMAIL");
             return new EsqueciSenhaResponseDTO(
-                    "SMS indisponível no provedor no momento; enviamos o código de 6 dígitos para o seu e-mail vinculado.",
+                    "SMS indisponível no provedor no momento; enviamos o link de recuperação para o seu e-mail vinculado.",
                     emailEnviado,
                     false
             );
@@ -470,25 +561,85 @@ public class AuthService {
                 ? usuario.getEmailRecuperacao()
                 : usuario.getEmail();
 
-        String linkRecuperacao = baseLimpa + "/?resetToken=" + token;
+        String linkRecuperacao = baseLimpa + "/#resetToken=" + token;
         boolean enviado = emailService.enviarLinkRecuperacaoSenha(emailDestino, usuario.getNome(), linkRecuperacao, token);
+        registrarAuditoria(usuario.getId(), usuario.getEmail(), "RESET_SOLICITADO", "Canal " + canal);
         return new EsqueciSenhaResponseDTO(mensagemGenerica, enviado, false);
     }
 
-    @Transactional
+    @Transactional(dontRollbackOn = IllegalArgumentException.class)
     public void redefinirSenha(RedefinirSenhaRequestDTO dto) {
         String tokenLimpo = dto.token().trim();
-        Usuario usuario = usuarioRepository.findByTokenRecuperacao(tokenLimpo)
-                .orElseThrow(() -> new IllegalArgumentException("Token de recuperação inválido ou já utilizado."));
+        boolean ehCodigoSms = tokenLimpo.matches("\\d{6}");
 
-        if (usuario.getTokenRecuperacaoExpiracao() == null || LocalDateTime.now().isAfter(usuario.getTokenRecuperacaoExpiracao())) {
+        Usuario usuario;
+        if (ehCodigoSms) {
+            if (dto.identificador() == null || dto.identificador().isBlank()) {
+                throw new IllegalArgumentException("Informe o telefone ou e-mail da conta para validar o código SMS de 6 dígitos.");
+            }
+            String idLimpo = dto.identificador().trim();
+            usuario = usuarioRepository.findByEmailIgnoreCase(idLimpo)
+                    .or(() -> usuarioRepository.findByEmailRecuperacaoIgnoreCase(idLimpo))
+                    .orElseGet(() -> buscarUsuarioPorTelefone(idLimpo));
+            if (usuario == null) {
+                throw new IllegalArgumentException("Código de recuperação inválido ou expirado.");
+            }
+        } else {
+            usuario = usuarioRepository.findByTokenRecuperacao(tokenLimpo)
+                    .orElseThrow(() -> new IllegalArgumentException("Token de recuperação inválido ou já utilizado."));
+        }
+
+        if (usuario.getTokenRecuperacao() == null || usuario.getTokenRecuperacaoExpiracao() == null
+                || LocalDateTime.now().isAfter(usuario.getTokenRecuperacaoExpiracao())) {
+            usuario.limparTokenRecuperacao();
+            usuarioRepository.save(usuario);
             throw new IllegalArgumentException("O link de recuperação expirou. Solicite uma nova recuperação de senha.");
+        }
+
+        int tentativasAtuais = usuario.getTentativasRecuperacao() == null ? 0 : usuario.getTentativasRecuperacao();
+        if (tentativasAtuais >= MAX_TENTATIVAS_RECUPERACAO) {
+            usuario.limparTokenRecuperacao();
+            usuarioRepository.save(usuario);
+            throw new IllegalArgumentException("Muitas tentativas incorretas. Solicite um novo código de recuperação.");
+        }
+
+        boolean valido = MessageDigest.isEqual(
+                tokenLimpo.getBytes(StandardCharsets.UTF_8),
+                usuario.getTokenRecuperacao().getBytes(StandardCharsets.UTF_8)
+        );
+        if (!valido) {
+            usuario.incrementarTentativaRecuperacao();
+            if (usuario.getTentativasRecuperacao() >= MAX_TENTATIVAS_RECUPERACAO) {
+                usuario.limparTokenRecuperacao();
+                usuarioRepository.save(usuario);
+                throw new IllegalArgumentException("Muitas tentativas incorretas. Código invalidado — solicite um novo código.");
+            }
+            usuarioRepository.save(usuario);
+            throw new IllegalArgumentException("Código de recuperação inválido.");
         }
 
         ValidadorSenha.validarForcaEConfirmacao(dto.novaSenha(), dto.confirmacaoNovaSenha());
         usuario.atualizarSenha(passwordEncoder.encode(dto.novaSenha()));
         usuario.limparTokenRecuperacao();
+        usuario.incrementarTokenVersion();
         usuarioRepository.save(usuario);
+        registrarAuditoria(usuario.getId(), usuario.getEmail(), "RESET_SENHA", "Senha redefinida com token/código");
+    }
+
+    @Scheduled(cron = "0 30 3 * * *", zone = "America/Sao_Paulo")
+    @Transactional
+    public void limparCadastrosNaoVerificadosExpirados() {
+        LocalDateTime limite = LocalDateTime.now().minusDays(DIAS_RETENCAO_NAO_VERIFICADO);
+        long removidos = usuarioRepository.deleteByEmailVerificadoFalseAndCriadoEmBefore(limite);
+        if (removidos > 0) {
+            log.info("Retenção LGPD: {} conta(s) não verificada(s) há mais de {} dias removida(s).", removidos, DIAS_RETENCAO_NAO_VERIFICADO);
+        }
+    }
+
+    private void registrarAuditoria(Long usuarioId, String email, String evento, String detalhes) {
+        if (auditoriaService != null) {
+            auditoriaService.registrarEvento(usuarioId, email, evento, detalhes);
+        }
     }
 
     private AuthResponseDTO paraAuthResponse(String token, Usuario usuario) {
@@ -501,7 +652,7 @@ public class AuthService {
         );
     }
 
-    private CadastroResponseDTO gerarEEnviarCodigo(Usuario usuario) {
+    private CadastroResponseDTO gerarEEnviarCodigo(Usuario usuario, String emailDestino) {
         String codigo = String.format("%06d", SECURE_RANDOM.nextInt(1_000_000));
         LocalDateTime expiracao = LocalDateTime.now().plusMinutes(MINUTOS_EXPIRACAO_CODIGO);
 
@@ -509,7 +660,7 @@ public class AuthService {
         usuarioRepository.save(usuario);
 
         boolean enviado = emailService.enviarCodigoVerificacao(
-                usuario.getEmail(),
+                emailDestino,
                 usuario.getNome(),
                 codigo
         );
@@ -520,7 +671,7 @@ public class AuthService {
 
         return new CadastroResponseDTO(
                 mensagem,
-                usuario.getEmail(),
+                emailDestino,
                 true,
                 enviado,
                 null

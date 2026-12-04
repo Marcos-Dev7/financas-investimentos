@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=5.4';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=5.4';
+} from './state.js?v=5.5';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=5.5';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -40,16 +40,16 @@ import {
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js?v=5.4';
+} from './ui.js?v=5.5';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js?v=5.4';
-import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=5.4';
-import { carregarInvestimentos, inicializarInvestimentos } from './investimentos.js?v=5.4';
+} from './reactbits.js?v=5.5';
+import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=5.5';
+import { carregarInvestimentos, inicializarInvestimentos } from './investimentos.js?v=5.5';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -916,7 +916,7 @@ async function carregarModuloFamilia() {
         } else {
             containerMembros.innerHTML = membros.map(m => {
                 const isAceito = m.status === 'ACEITO';
-                const linkConvite = m.tokenConvite ? `${window.location.origin}/?convite=${m.tokenConvite}` : null;
+                const linkConvite = m.tokenConvite ? `${window.location.origin}/#convite=${m.tokenConvite}` : null;
                 return `
                     <div class="income-item">
                         <div class="income-top">
@@ -1753,7 +1753,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         btn.addEventListener('click', () => selecionarSubAbaConta(btn.dataset.gotoAccountTab));
     });
 
-    const executarLogout = () => {
+    const executarLogout = async () => {
+        try {
+            await apiFetch('/auth/logout', { method: 'POST' });
+        } catch (_) {}
         limparSessao();
         showToast('Sessão encerrada.');
     };
@@ -1886,7 +1889,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
             const data = await apiFetch('/auth/login', {
                 method: 'POST',
-                body: JSON.stringify({ email: emailDigitado, senha: document.getElementById('loginSenha').value })
+                body: JSON.stringify({
+                    email: emailDigitado,
+                    senha: document.getElementById('loginSenha').value,
+                    manterConectado
+                })
             });
 
             if (data.requerDoisFatores && data.desafioToken) {
@@ -1902,10 +1909,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
 
-            if (manterConectado && obterConsentimentoCookies() !== 'all') {
-                setCookie(COOKIE_CONSENT_NAME, 'all');
-                document.getElementById('cookieBanner')?.classList.add('hidden');
-            }
             salvarSessao(data, manterConectado);
             formLogin.reset();
             const perfil = await apiFetch('/auth/me');
@@ -1947,6 +1950,12 @@ document.addEventListener('DOMContentLoaded', async () => {
             showToast('A confirmação de senha não coincide.', 'error');
             return;
         }
+        const aceiteEl = document.getElementById('regAceiteTermos');
+        if (!aceiteEl?.checked) {
+            showToast('É necessário aceitar os Termos de Uso e a Política de Privacidade para criar uma conta.', 'error');
+            aceiteEl?.focus();
+            return;
+        }
         const btn = document.getElementById('btnSubmitRegister');
         btn.disabled = true;
         btn.textContent = 'Criando conta...';
@@ -1957,7 +1966,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     nome: document.getElementById('regNome').value.trim(),
                     email: document.getElementById('regEmail').value.trim(),
                     senha,
-                    confirmacaoSenha: confirmacao
+                    confirmacaoSenha: confirmacao,
+                    aceitarTermos: true,
+                    versaoTermos: '2026-12'
                 })
             });
             formRegister.reset();
@@ -2022,22 +2033,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         btn.disabled = true;
         btn.textContent = 'Verificando...';
         try {
+            const manter = state.pending2FaManterConectado;
             const data = await apiFetch('/auth/verificar-2fa', {
                 method: 'POST',
                 body: JSON.stringify({
                     desafioToken: state.pending2FaToken,
-                    codigo: document.getElementById('inputCodigo2Fa').value.trim()
+                    codigo: document.getElementById('inputCodigo2Fa').value.trim(),
+                    manterConectado: manter
                 })
             });
-            const manter = state.pending2FaManterConectado;
             state.pending2FaToken = null;
             state.pending2FaTipo = null;
             state.pending2FaManterConectado = false;
 
-            if (manter && obterConsentimentoCookies() !== 'all') {
-                setCookie(COOKIE_CONSENT_NAME, 'all');
-                document.getElementById('cookieBanner')?.classList.add('hidden');
-            }
             salvarSessao(data, manter);
             document.getElementById('formVerificar2Fa').reset();
             const perfil = await apiFetch('/auth/me');
@@ -2188,10 +2196,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         btn.disabled = true;
         btn.textContent = 'Enviando...';
         try {
+            const identificadorEnv = recIdentificador.value.trim();
             const resp = await apiFetch('/auth/esqueci-senha', {
                 method: 'POST',
-                body: JSON.stringify({ canal: recCanal.value, identificador: recIdentificador.value.trim() })
+                body: JSON.stringify({ canal: recCanal.value, identificador: identificadorEnv })
             });
+            const resetIdEl = document.getElementById('resetIdentificadorInput');
+            if (resetIdEl) resetIdEl.value = identificadorEnv;
             showToast(resp.mensagem);
             mostrarTelaAuth('reset');
         } catch (err) {
@@ -2222,12 +2233,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         btn.disabled = true;
         btn.textContent = 'Redefinindo...';
         try {
+            const identificadorReset = document.getElementById('resetIdentificadorInput')?.value.trim() || null;
             const resp = await apiFetch('/auth/redefinir-senha', {
                 method: 'POST',
                 body: JSON.stringify({
                     token: document.getElementById('resetTokenInput').value.trim(),
                     novaSenha,
-                    confirmacaoNovaSenha
+                    confirmacaoNovaSenha,
+                    identificador: identificadorReset
                 })
             });
             document.getElementById('formRedefinirSenha').reset();
@@ -2350,6 +2363,28 @@ document.addEventListener('DOMContentLoaded', async () => {
             showToast('Senha alterada com sucesso.');
         } catch (err) { showToast(err.message, 'error'); }
         finally { btn.disabled = false; }
+    });
+
+    document.getElementById('btnExportarMeusDados')?.addEventListener('click', async () => {
+        const btn = document.getElementById('btnExportarMeusDados');
+        if (btn) btn.disabled = true;
+        try {
+            const dados = await apiFetch('/auth/exportar-dados');
+            const blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `financialfamily-meus-dados-${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showToast('Seus dados foram exportados em JSON (LGPD Art. 18).');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            if (btn) btn.disabled = false;
+        }
     });
 
     document.getElementById('btnExcluirMinhaConta')?.addEventListener('click', async () => {
@@ -2620,17 +2655,34 @@ document.addEventListener('DOMContentLoaded', async () => {
         aplicarPreferenciaCookies(chkCookiePreferencia?.checked ? 'all' : 'essential');
     });
 
-    // Parâmetros da URL (?resetToken= ou ?convite=) e restauração de sessão ativa na aba
+    // Parâmetros da URL via fragmento (#resetToken= ou #convite=, com fallback para query string legada) e restauração segura via HttpOnly
+    const hashRaw = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+    const hashParams = new URLSearchParams(hashRaw);
     const urlParams = new URLSearchParams(window.location.search);
-    const tokenConviteUrl = urlParams.get('convite');
-    const resetTokenUrl = urlParams.get('resetToken');
-    if (tokenConviteUrl) document.getElementById('inputTokenConvite').value = tokenConviteUrl;
+    const tokenConviteUrl = hashParams.get('convite') || urlParams.get('convite');
+    const resetTokenUrl = hashParams.get('resetToken') || urlParams.get('resetToken');
+    if (tokenConviteUrl) {
+        document.getElementById('inputTokenConvite').value = tokenConviteUrl;
+        window.history.replaceState({}, document.title, window.location.pathname);
+    }
 
     if (resetTokenUrl) {
         document.getElementById('resetTokenInput').value = resetTokenUrl;
         window.history.replaceState({}, document.title, window.location.pathname);
         mostrarTelaAuth('reset');
         return;
+    }
+
+    const manterConectadoLocal = localStorage.getItem(STORAGE_KEEP_LOGGED_KEY) === 'true';
+    if (!state.token && manterConectadoLocal) {
+        try {
+            const authRestaurado = await apiFetch('/auth/sessao');
+            if (authRestaurado?.token) {
+                salvarSessao(authRestaurado, true);
+            }
+        } catch (_) {
+            localStorage.removeItem(STORAGE_KEEP_LOGGED_KEY);
+        }
     }
 
     if (state.token) {

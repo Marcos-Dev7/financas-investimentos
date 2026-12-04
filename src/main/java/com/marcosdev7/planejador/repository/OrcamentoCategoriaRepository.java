@@ -9,6 +9,7 @@ import java.util.Optional;
 
 public interface OrcamentoCategoriaRepository extends JpaRepository<OrcamentoCategoria, Long> {
     List<OrcamentoCategoria> findByUsuarioIdAndMesAndAnoOrderByCategoriaAsc(Long usuarioId, Mes mes, Integer ano);
+    List<OrcamentoCategoria> findByUsuarioIdOrderByAnoDescMesAscCategoriaAsc(Long usuarioId);
     Optional<OrcamentoCategoria> findByUsuarioIdAndCategoriaNormalizadaAndMesAndAno(Long usuarioId, String categoriaNormalizada, Mes mes, Integer ano);
     Optional<OrcamentoCategoria> findByIdAndUsuarioId(Long id, Long usuarioId);
 }

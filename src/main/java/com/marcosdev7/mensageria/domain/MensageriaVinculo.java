@@ -33,6 +33,9 @@ public class MensageriaVinculo {
     @Column(name = "codigo_vinculacao", length = 16)
     private String codigoVinculacao;
 
+    @Column(name = "codigo_expiracao")
+    private LocalDateTime codigoExpiracao;
+
     @Column(nullable = false)
     private Boolean ativo = false;
 
@@ -47,8 +50,17 @@ public class MensageriaVinculo {
     }
 
     public void prepararCodigoVinculacao(String codigo) {
+        prepararCodigoVinculacao(codigo, LocalDateTime.now().plusMinutes(15));
+    }
+
+    public void prepararCodigoVinculacao(String codigo, LocalDateTime expiracao) {
         this.codigoVinculacao = codigo;
+        this.codigoExpiracao = expiracao;
         this.atualizadoEm = LocalDateTime.now();
+    }
+
+    public boolean codigoVinculacaoExpirado() {
+        return this.codigoExpiracao != null && LocalDateTime.now().isAfter(this.codigoExpiracao);
     }
 
     public void vincularChat(String canal, String chatId) {
@@ -56,6 +68,7 @@ public class MensageriaVinculo {
         this.chatId = chatId;
         this.ativo = true;
         this.codigoVinculacao = null;
+        this.codigoExpiracao = null;
         this.atualizadoEm = LocalDateTime.now();
     }
 
@@ -67,6 +80,7 @@ public class MensageriaVinculo {
     public void desvincular() {
         this.chatId = null;
         this.codigoVinculacao = null;
+        this.codigoExpiracao = null;
         this.ativo = false;
         this.atualizadoEm = LocalDateTime.now();
     }

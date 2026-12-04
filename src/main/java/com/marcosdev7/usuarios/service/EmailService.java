@@ -1,6 +1,7 @@
 package com.marcosdev7.usuarios.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.marcosdev7.seguranca.AuditoriaSegurancaService;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -72,17 +73,15 @@ public class EmailService {
                 helper.setText(html, true);
 
                 mailSender.send(message);
-                log.info("E-mail de verificação enviado via SMTP para {}", emailDestino);
+                log.info("E-mail de verificação enviado via SMTP para {}", AuditoriaSegurancaService.mascararEmail(emailDestino));
                 return true;
             } catch (Exception e) {
-                log.warn("Falha no envio SMTP para {}: {}", emailDestino, e.getMessage());
+                log.warn("Falha no envio SMTP para {}: {}", AuditoriaSegurancaService.mascararEmail(emailDestino), e.getMessage());
             }
         }
 
-        log.info("============================================================");
-        log.info("[AVISO: Configure BREVO_API_KEY + MAIL_FROM para envio real de e-mail]");
-        log.info("Código de verificação gerado para {}: {}", emailDestino, codigo);
-        log.info("============================================================");
+        log.warn("Envio de código de verificação não concluído (BREVO_API_KEY/SMTP ausentes ou indisponíveis) para {}",
+                AuditoriaSegurancaService.mascararEmail(emailDestino));
         return false;
     }
 
@@ -126,11 +125,13 @@ public class EmailService {
                 mailSender.send(message);
                 return true;
             } catch (Exception e) {
-                log.warn("Falha no envio SMTP de convite familiar para {}: {}", emailDestino, e.getMessage());
+                log.warn("Falha no envio SMTP de convite familiar para {}: {}",
+                        AuditoriaSegurancaService.mascararEmail(emailDestino), e.getMessage());
             }
         }
 
-        log.info("Convite familiar gerado para {} com token: {}", emailDestino, tokenConvite);
+        log.warn("Convite familiar não enviado externamente para {} (configure BREVO_API_KEY ou SMTP).",
+                AuditoriaSegurancaService.mascararEmail(emailDestino));
         return false;
     }
 
@@ -162,7 +163,8 @@ public class EmailService {
             return true;
         }
 
-        log.info("Link de recuperação de senha para {}: {} (token: {})", emailDestino, linkRecuperacao, token);
+        log.warn("E-mail de recuperação de senha não enviado externamente para {}",
+                AuditoriaSegurancaService.mascararEmail(emailDestino));
         return false;
     }
 
@@ -189,7 +191,7 @@ public class EmailService {
             return true;
         }
 
-        log.info("Código 2FA gerado para {}: {}", emailDestino, codigo);
+        log.warn("Código 2FA não enviado externamente para {}", AuditoriaSegurancaService.mascararEmail(emailDestino));
         return false;
     }
 
@@ -222,16 +224,16 @@ public class EmailService {
 
                 HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                    log.info("SMS de recuperação enviado via Brevo para {}", numeroE164);
+                    log.info("SMS de recuperação enviado via Brevo para {}", AuditoriaSegurancaService.mascararTelefone(numeroE164));
                     return true;
                 }
                 log.error("Brevo SMS API retornou status {}: {}", response.statusCode(), response.body());
             } catch (Exception e) {
-                log.error("Erro ao chamar Brevo SMS API para {}: {}", numeroE164, e.getMessage());
+                log.error("Erro ao chamar Brevo SMS API para {}: {}", AuditoriaSegurancaService.mascararTelefone(numeroE164), e.getMessage());
             }
         }
 
-        log.info("Código SMS de recuperação gerado para {}: {}", numeroE164, codigo);
+        log.warn("SMS de recuperação não enviado externamente para {}", AuditoriaSegurancaService.mascararTelefone(numeroE164));
         return false;
     }
 
@@ -266,7 +268,7 @@ public class EmailService {
                 mailSender.send(message);
                 return true;
             } catch (Exception e) {
-                log.warn("Falha no envio SMTP para {}: {}", emailDestino, e.getMessage());
+                log.warn("Falha no envio SMTP para {}: {}", AuditoriaSegurancaService.mascararEmail(emailDestino), e.getMessage());
             }
         }
         return false;
@@ -294,7 +296,7 @@ public class EmailService {
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
-                log.info("E-mail de verificação enviado via Brevo HTTPS API para {}", emailDestino);
+                log.info("E-mail transacional enviado via Brevo HTTPS API para {}", AuditoriaSegurancaService.mascararEmail(emailDestino));
                 return true;
             } else {
                 log.error("Brevo API recusou o envio (status {}): {}", response.statusCode(), response.body());

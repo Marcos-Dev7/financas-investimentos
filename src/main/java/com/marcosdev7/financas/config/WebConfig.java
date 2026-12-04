@@ -11,7 +11,7 @@ import java.util.Arrays;
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
-    @Value("${app.cors.allowed-origins:https://financial-family.onrender.com,http://localhost:8080,http://127.0.0.1:8080}")
+    @Value("${app.cors.allowed-origins:http://localhost:8080,http://127.0.0.1:8080}")
     private String allowedOrigins;
 
     @Override
@@ -29,6 +29,7 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addMapping("/**")
                 .allowedOrigins(origins)
                 .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
-                .allowedHeaders("Authorization", "Content-Type", "Accept");
+                .allowedHeaders("Authorization", "Content-Type", "Accept", "X-FF-Client")
+                .allowCredentials(true);
     }
 }

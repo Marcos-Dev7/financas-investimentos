@@ -85,6 +85,24 @@ public class Usuario implements UserDetails {
     @Column(name = "plano", nullable = false, length = 20)
     private String plano = "FREE";
 
+    @Column(name = "token_version", nullable = false)
+    private Long tokenVersion = 0L;
+
+    @Column(name = "email_pendente", length = 100)
+    private String emailPendente;
+
+    @Column(name = "tentativas_recuperacao", nullable = false)
+    private Integer tentativasRecuperacao = 0;
+
+    @Column(name = "criado_em", nullable = false)
+    private LocalDateTime criadoEm = LocalDateTime.now();
+
+    @Column(name = "termos_aceitos_em")
+    private LocalDateTime termosAceitosEm;
+
+    @Column(name = "versao_termos_aceita", length = 20)
+    private String versaoTermosAceita;
+
     public Usuario(Long id, String nome, String email, String senha) {
         this.id = id;
         this.nome = nome;
@@ -92,6 +110,8 @@ public class Usuario implements UserDetails {
         this.senha = senha;
         this.emailVerificado = true;
         this.plano = "FREE";
+        this.tokenVersion = 0L;
+        this.criadoEm = LocalDateTime.now();
     }
 
     public Usuario(String nome, String email, String senha) {
@@ -100,6 +120,8 @@ public class Usuario implements UserDetails {
         this.senha = senha;
         this.emailVerificado = false;
         this.plano = "FREE";
+        this.tokenVersion = 0L;
+        this.criadoEm = LocalDateTime.now();
     }
 
     public void definirCodigoVerificacao(String codigo, LocalDateTime expiracao) {
@@ -120,10 +142,29 @@ public class Usuario implements UserDetails {
         this.tentativasVerificacaoEmail = (this.tentativasVerificacaoEmail == null ? 0 : this.tentativasVerificacaoEmail) + 1;
     }
 
+    public void definirEmailPendente(String novoEmail, String codigo, LocalDateTime expiracao) {
+        this.emailPendente = novoEmail != null ? novoEmail.trim().toLowerCase() : null;
+        this.codigoVerificacao = codigo;
+        this.codigoExpiracao = expiracao;
+        this.tentativasVerificacaoEmail = 0;
+    }
+
+    public void confirmarEmailPendente() {
+        if (this.emailPendente != null && !this.emailPendente.isBlank()) {
+            this.email = this.emailPendente.trim().toLowerCase();
+            this.emailPendente = null;
+        }
+        this.emailVerificado = true;
+        this.codigoVerificacao = null;
+        this.codigoExpiracao = null;
+        this.tentativasVerificacaoEmail = 0;
+    }
+
     public void invalidarCodigoVerificacao() {
         this.codigoVerificacao = null;
         this.codigoExpiracao = null;
         this.tentativasVerificacaoEmail = 0;
+        this.emailPendente = null;
     }
 
     public boolean estaBloqueadoParaLogin(LocalDateTime agora) {
@@ -184,11 +225,26 @@ public class Usuario implements UserDetails {
     public void definirTokenRecuperacao(String token, LocalDateTime expiracao) {
         this.tokenRecuperacao = token;
         this.tokenRecuperacaoExpiracao = expiracao;
+        this.tentativasRecuperacao = 0;
+    }
+
+    public void incrementarTentativaRecuperacao() {
+        this.tentativasRecuperacao = (this.tentativasRecuperacao == null ? 0 : this.tentativasRecuperacao) + 1;
     }
 
     public void limparTokenRecuperacao() {
         this.tokenRecuperacao = null;
         this.tokenRecuperacaoExpiracao = null;
+        this.tentativasRecuperacao = 0;
+    }
+
+    public void incrementarTokenVersion() {
+        this.tokenVersion = (this.tokenVersion == null ? 0L : this.tokenVersion) + 1L;
+    }
+
+    public void registrarAceiteTermos(String versao) {
+        this.termosAceitosEm = LocalDateTime.now();
+        this.versaoTermosAceita = (versao != null && !versao.isBlank()) ? versao.trim() : "2026-12";
     }
 
     public void ativar2FaEmail() {

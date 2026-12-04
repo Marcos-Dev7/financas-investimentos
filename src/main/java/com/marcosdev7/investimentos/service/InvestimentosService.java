@@ -215,7 +215,7 @@ public class InvestimentosService {
 
     private BigDecimal resolverAporteMensal(BigDecimal aporteOpcional, Mes mes, int ano) {
         if (aporteOpcional != null && aporteOpcional.compareTo(BigDecimal.ZERO) > 0) {
-            return aporteOpcional.setScale(2, RoundingMode.HALF_UP);
+            return aporteOpcional.min(new BigDecimal("999999999.99")).setScale(2, RoundingMode.HALF_UP);
         }
         try {
             var sobra = calculoService.calculaSobraLivreMes(mes, ano);

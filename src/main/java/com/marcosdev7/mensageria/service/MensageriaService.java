@@ -188,8 +188,21 @@ public class MensageriaService {
         if (upper.startsWith("/VINCULAR ") || upper.startsWith("VINCULAR ")) {
             String codigo = cmd.substring(cmd.indexOf(' ') + 1).trim().toUpperCase(Locale.ROOT);
             MensageriaVinculo vinculo = vinculoRepository.findByCodigoVinculacao(codigo).orElse(null);
-            if (vinculo == null) {
+            if (vinculo == null || vinculo.codigoVinculacaoExpirado()) {
+                if (vinculo != null) {
+                    vinculo.prepararCodigoVinculacao(null, null);
+                    vinculoRepository.save(vinculo);
+                }
                 return "Código inválido ou expirado. Gere um novo código no painel do FinancialFamily.";
+            }
+            List<MensageriaVinculo> existentesNoChat = vinculoRepository.findAllByCanalAndChatIdAndAtivoTrue(canal, chatId);
+            if (existentesNoChat != null) {
+                for (MensageriaVinculo outro : existentesNoChat) {
+                    if (!outro.getId().equals(vinculo.getId())) {
+                        outro.desvincular();
+                        vinculoRepository.save(outro);
+                    }
+                }
             }
             vinculo.vincularChat(canal, chatId);
             vinculoRepository.save(vinculo);
@@ -260,8 +273,8 @@ public class MensageriaService {
         Matcher mGastei = GASTEI_PATTERN.matcher(cmd);
         if (mGastei.matches()) {
             BigDecimal valor = new BigDecimal(mGastei.group(1).replace(",", "."));
-            if (valor.compareTo(BigDecimal.ZERO) <= 0) {
-                return "Informe um valor maior que zero. Exemplo: /gastei 45,90 Mercado";
+            if (valor.compareTo(BigDecimal.ZERO) <= 0 || valor.compareTo(new BigDecimal("999999999.99")) > 0) {
+                return "Informe um valor válido entre R$ 0,01 e R$ 999.999.999,99. Exemplo: /gastei 45,90 Mercado";
             }
             String desc = ExtratoImportadorService.sanitizarDescricao(mGastei.group(2));
             if (desc.length() < 3) desc = "Gasto " + desc;
@@ -282,8 +295,8 @@ public class MensageriaService {
                 return "Módulo de receitas indisponível no momento.";
             }
             BigDecimal valor = new BigDecimal(mRecebi.group(1).replace(",", "."));
-            if (valor.compareTo(BigDecimal.ZERO) <= 0) {
-                return "Informe um valor maior que zero. Exemplo: /recebi 1500 Freelance";
+            if (valor.compareTo(BigDecimal.ZERO) <= 0 || valor.compareTo(new BigDecimal("999999999.99")) > 0) {
+                return "Informe um valor válido entre R$ 0,01 e R$ 999.999.999,99. Exemplo: /recebi 1500 Freelance";
             }
             String desc = ExtratoImportadorService.sanitizarDescricao(mRecebi.group(2));
             if (desc.length() < 3) desc = "Receita " + desc;
@@ -355,7 +368,7 @@ public class MensageriaService {
         }
         List<MensageriaVinculo> ativos = vinculoRepository.findByAtivoTrueAndNotificarVencimentosTrue();
         for (MensageriaVinculo v : ativos) {
-            if (v.getUsuario() != null && AuthService.isContaProEfetiva(v.getUsuario(), pluggyAllowedEmail)) {
+            if (v.getUsuario() != null && AuthService.isDonoOpenFinance(v.getUsuario(), pluggyAllowedEmail)) {
                 String msg = "Open Finance (" + (instituicao != null ? instituicao : "Pluggy") + "): evento "
                         + (evento != null ? evento : "atualizado") + " recebido. Saldos e transações atualizados no FinancialFamily.";
                 enviarPeloCanal(v.getCanal(), v.getChatId(), msg);

@@ -887,7 +887,7 @@ public class PluggyOpenFinanceService {
         if (!isModuloConfigurado()) {
             return false;
         }
-        return AuthService.isContaProEfetiva(usuario, pluggyAllowedEmail);
+        return AuthService.isDonoOpenFinance(usuario, pluggyAllowedEmail);
     }
 
     private void exigirAcessoAutorizado(Usuario usuario) {

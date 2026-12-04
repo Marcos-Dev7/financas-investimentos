@@ -44,22 +44,11 @@ export function obterConsentimentoCookies() {
 }
 
 function carregarSessaoInicial() {
-    // Limpa qualquer resquício em sessionStorage (padrão bancário: recarregar a página encerra a sessão em memória)
+    // Segurança: remove qualquer token residual de sessionStorage/localStorage (sessão persistente usa apenas cookie HttpOnly)
     sessionStorage.removeItem(STORAGE_TOKEN_KEY);
     sessionStorage.removeItem(STORAGE_USER_KEY);
-
-    const consent = obterConsentimentoCookies();
-    const manterConectado = localStorage.getItem(STORAGE_KEEP_LOGGED_KEY) === 'true';
-    if (consent === 'all' && manterConectado) {
-        return {
-            token: localStorage.getItem(STORAGE_TOKEN_KEY) || null,
-            user: JSON.parse(localStorage.getItem(STORAGE_USER_KEY) || 'null')
-        };
-    }
-
     localStorage.removeItem(STORAGE_TOKEN_KEY);
     localStorage.removeItem(STORAGE_USER_KEY);
-    localStorage.removeItem(STORAGE_KEEP_LOGGED_KEY);
     return { token: null, user: null };
 }
 
@@ -109,30 +98,25 @@ export function salvarSessao(authData, manterConectado = null) {
         tipoDoisFatores: authData.tipoDoisFatores !== undefined ? authData.tipoDoisFatores : (state.user?.tipoDoisFatores || null)
     };
 
-    // Por padrão o token fica APENAS em memória RAM (não sobrevive a reload ou nova aba)
+    // Segurança: token JWT fica exclusivamente em memória RAM (persistência opcional via cookie HttpOnly no servidor)
     sessionStorage.removeItem(STORAGE_TOKEN_KEY);
     sessionStorage.removeItem(STORAGE_USER_KEY);
+    localStorage.removeItem(STORAGE_TOKEN_KEY);
+    localStorage.removeItem(STORAGE_USER_KEY);
 
     const persistir = manterConectado !== null
         ? manterConectado
-        : (localStorage.getItem(STORAGE_KEEP_LOGGED_KEY) === 'true' && obterConsentimentoCookies() === 'all');
+        : (localStorage.getItem(STORAGE_KEEP_LOGGED_KEY) === 'true');
 
-    if (persistir && obterConsentimentoCookies() === 'all') {
+    if (persistir) {
         localStorage.setItem(STORAGE_KEEP_LOGGED_KEY, 'true');
-        localStorage.setItem(STORAGE_TOKEN_KEY, state.token);
-        localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(state.user));
     } else {
         localStorage.removeItem(STORAGE_KEEP_LOGGED_KEY);
-        localStorage.removeItem(STORAGE_TOKEN_KEY);
-        localStorage.removeItem(STORAGE_USER_KEY);
     }
 }
 
 export function sincronizarUsuarioEmStorage(perfil) {
     state.user = perfil;
-    if (localStorage.getItem(STORAGE_KEEP_LOGGED_KEY) === 'true' && obterConsentimentoCookies() === 'all') {
-        localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(perfil));
-    }
 }
 
 export function resetarEstadoSessao() {

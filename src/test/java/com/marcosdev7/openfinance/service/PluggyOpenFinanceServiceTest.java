@@ -65,6 +65,17 @@ class PluggyOpenFinanceServiceTest {
                 .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.buscarTransacoesPreview("11111111-1111-1111-1111-111111111111", null, null))
                 .isInstanceOf(AccessDeniedException.class);
+
+        // Outro usuário PRO diferente de pluggyAllowedEmail também deve ser bloqueado (isolamento multi-tenant)
+        Usuario outroPro = new Usuario(3L, "Outro Pro", "outro-pro@email.com", "hash");
+        outroPro.alterarPlano("PRO");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(outroPro, null, outroPro.getAuthorities())
+        );
+
+        assertThat(service.obterStatus().habilitado()).isFalse();
+        assertThatThrownBy(() -> service.obterVisaoCompleta())
+                .isInstanceOf(AccessDeniedException.class);
     }
 
     @Test

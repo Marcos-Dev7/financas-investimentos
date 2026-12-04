@@ -18,6 +18,8 @@ public interface DespesaRepository extends JpaRepository<Despesa, Long> {
 
     Page<Despesa> findByUsuarioId(Long usuarioId, Pageable pageable);
 
+    List<Despesa> findByUsuarioIdOrderByAnoDescMesAscDataVencimentoAsc(Long usuarioId);
+
     Page<Despesa> findByUsuarioIdAndMes(Long usuarioId, Mes mes, Pageable pageable);
 
     Page<Despesa> findByUsuarioIdAndAno(Long usuarioId, Integer ano, Pageable pageable);

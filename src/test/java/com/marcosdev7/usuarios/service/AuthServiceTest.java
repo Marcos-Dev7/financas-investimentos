@@ -215,7 +215,7 @@ class AuthServiceTest {
         when(usuarioRepository.findByTelefone("11999998888")).thenReturn(Optional.of(usuario));
         when(emailService.enviarSmsCodigoRecuperacao(eq("11999998888"), matches("\\d{6}")))
                 .thenReturn(false);
-        when(emailService.enviarLinkRecuperacaoSenha(eq("rec@email.com"), eq("Marcos Paulo"), contains("?resetToken="), matches("\\d{6}")))
+        when(emailService.enviarLinkRecuperacaoSenha(eq("rec@email.com"), eq("Marcos Paulo"), contains("#resetToken="), anyString()))
                 .thenReturn(true);
 
         EsqueciSenhaResponseDTO response = authService.solicitarRecuperacaoSenha(
@@ -225,7 +225,7 @@ class AuthServiceTest {
 
         assertThat(response.smsEnviado()).isFalse();
         assertThat(response.emailEnviado()).isTrue();
-        assertThat(usuario.getTokenRecuperacao()).matches("\\d{6}");
+        assertThat(usuario.getTokenRecuperacao()).hasSizeGreaterThan(10);
     }
 
     @Test
@@ -416,7 +416,7 @@ class AuthServiceTest {
     }
 
     @Test
-    @DisplayName("Ao alterar e-mail no perfil, deve marcar como não verificado, enviar código e não emitir JWT")
+    @DisplayName("Ao alterar e-mail no perfil, deve manter e-mail atual verificado, salvar emailPendente e confirmar via código")
     void deveExigirReverificacaoAoAlterarEmailNoPerfil() {
         Usuario usuario = new Usuario(1L, "Marcos Paulo", "antigo@email.com", "hash_bcrypt");
         SecurityContextHolder.getContext().setAuthentication(
@@ -426,6 +426,7 @@ class AuthServiceTest {
         try {
             when(usuarioRepository.findById(1L)).thenReturn(Optional.of(usuario));
             when(usuarioRepository.existsByEmail("novo@email.com")).thenReturn(false);
+            when(usuarioRepository.findByEmailPendenteIgnoreCase("novo@email.com")).thenReturn(Optional.empty());
             when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
             when(emailService.enviarCodigoVerificacao(eq("novo@email.com"), eq("Marcos Paulo"), anyString()))
                     .thenReturn(true);
@@ -436,12 +437,88 @@ class AuthServiceTest {
 
             assertThat(resp.token()).isNull();
             assertThat(resp.email()).isEqualTo("novo@email.com");
-            assertThat(usuario.getEmailVerificado()).isFalse();
+            assertThat(usuario.getEmail()).isEqualTo("antigo@email.com");
+            assertThat(usuario.getEmailPendente()).isEqualTo("novo@email.com");
+            assertThat(usuario.getEmailVerificado()).isTrue();
             assertThat(usuario.getCodigoVerificacao()).matches("\\d{6}");
             verify(tokenService, never()).gerarToken(any());
+
+            String codigo = usuario.getCodigoVerificacao();
+            when(usuarioRepository.findByEmail("novo@email.com")).thenReturn(Optional.empty());
+            when(usuarioRepository.findByEmailPendenteIgnoreCase("novo@email.com")).thenReturn(Optional.of(usuario));
+            when(tokenService.gerarToken(usuario)).thenReturn("jwt_novo_email");
+
+            AuthResponseDTO confirmado = authService.verificarEmail(new VerificarEmailDTO("novo@email.com", codigo));
+            assertThat(confirmado.token()).isEqualTo("jwt_novo_email");
+            assertThat(usuario.getEmail()).isEqualTo("novo@email.com");
+            assertThat(usuario.getEmailPendente()).isNull();
+            assertThat(usuario.getTokenVersion()).isEqualTo(1L);
         } finally {
             SecurityContextHolder.clearContext();
         }
+    }
+
+    @Test
+    @DisplayName("Segurança Crítica: POST /auth/verificar-email nunca deve emitir JWT para conta já verificada")
+    void deveBloquearBypassJwtAoVerificarEmailDeContaJaVerificada() {
+        Usuario verificado = new Usuario(1L, "Vítima", "vitima@email.com", "hash_bcrypt");
+        when(usuarioRepository.findByEmail("vitima@email.com")).thenReturn(Optional.of(verificado));
+
+        assertThatThrownBy(() -> authService.verificarEmail(new VerificarEmailDTO("vitima@email.com", "000000")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("já foi verificado");
+
+        verify(tokenService, never()).gerarToken(any());
+    }
+
+    @Test
+    @DisplayName("Segurança: deve exigir aceite dos Termos de Uso no cadastro e bloquear sobrescrita com senha diferente")
+    void deveExigirAceiteTermosEBloquearSobrescritaPendente() {
+        CadastroUsuarioDTO semAceite = new CadastroUsuarioDTO("Marcos", "marcos@email.com", "Senha@2026", "Senha@2026", false, null);
+        assertThatThrownBy(() -> authService.registrar(semAceite))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Termos de Uso");
+
+        Usuario pendente = new Usuario("Outro", "pendente@email.com", "hash_existente");
+        when(usuarioRepository.findByEmailPendenteIgnoreCase("pendente@email.com")).thenReturn(Optional.empty());
+        when(usuarioRepository.findByEmail("pendente@email.com")).thenReturn(Optional.of(pendente));
+        when(passwordEncoder.matches("Senha@2026", "hash_existente")).thenReturn(false);
+
+        CadastroUsuarioDTO tentativa = new CadastroUsuarioDTO("Invasor", "pendente@email.com", "Senha@2026", "Senha@2026");
+        assertThatThrownBy(() -> authService.registrar(tentativa))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("cadastro pendente");
+    }
+
+    @Test
+    @DisplayName("Segurança: código SMS de recuperação de 6 dígitos exige identificador e invalida após 5 erros")
+    void deveLimitarTentativasEExigirIdentificadorNoCodigoSms() {
+        Usuario usuario = new Usuario(1L, "Marcos", "marcos@email.com", "hash");
+        usuario.atualizarTelefone("11999998888");
+        usuario.definirTokenRecuperacao("654321", LocalDateTime.now().plusMinutes(15));
+
+        assertThatThrownBy(() -> authService.redefinirSenha(
+                new RedefinirSenhaRequestDTO("654321", "NovaSenha@2026", "NovaSenha@2026")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("telefone ou e-mail");
+
+        when(usuarioRepository.findByEmailIgnoreCase("11999998888")).thenReturn(Optional.empty());
+        when(usuarioRepository.findByEmailRecuperacaoIgnoreCase("11999998888")).thenReturn(Optional.empty());
+        when(usuarioRepository.findByTelefone("11999998888")).thenReturn(Optional.of(usuario));
+
+        for (int i = 0; i < 4; i++) {
+            assertThatThrownBy(() -> authService.redefinirSenha(
+                    new RedefinirSenhaRequestDTO("000000", "NovaSenha@2026", "NovaSenha@2026", "11999998888")))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("inválido");
+            assertThat(usuario.getTokenRecuperacao()).isEqualTo("654321");
+        }
+
+        assertThatThrownBy(() -> authService.redefinirSenha(
+                new RedefinirSenhaRequestDTO("000000", "NovaSenha@2026", "NovaSenha@2026", "11999998888")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Muitas tentativas");
+        assertThat(usuario.getTokenRecuperacao()).isNull();
     }
 
     @Test

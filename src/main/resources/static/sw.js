@@ -1,4 +1,4 @@
-const CACHE_NAME = 'financialfamily-shell-v5.3';
+const CACHE_NAME = 'financialfamily-shell-v5.5';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

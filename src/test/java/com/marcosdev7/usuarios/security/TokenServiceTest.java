@@ -69,4 +69,20 @@ class TokenServiceTest {
         // Chave aleatória distinta por instância garante ausência de segredo estático
         assertThat(svc2.validarToken(token1)).isNull();
     }
+
+    @Test
+    @DisplayName("Deve embutir e validar claim tv (tokenVersion) para suportar revogação no logout/alteração de senha")
+    void deveValidarTokenVersionParaRevogacao() {
+        Usuario usuario = new Usuario(1L, "Marcos Paulo", "marcos@email.com", "senhaHash");
+        String tokenV0 = tokenService.gerarToken(usuario);
+        TokenService.TokenClaims claims0 = tokenService.validarTokenComVersao(tokenV0);
+        assertThat(claims0).isNotNull();
+        assertThat(claims0.tokenVersion()).isEqualTo(0L);
+
+        usuario.incrementarTokenVersion();
+        String tokenV1 = tokenService.gerarToken(usuario);
+        TokenService.TokenClaims claims1 = tokenService.validarTokenComVersao(tokenV1);
+        assertThat(claims1).isNotNull();
+        assertThat(claims1.tokenVersion()).isEqualTo(1L);
+    }
 }

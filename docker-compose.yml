@@ -38,6 +38,7 @@ services:
       TZ: America/Sao_Paulo
       JAVA_TOOL_OPTIONS: -Xmx512m -Xms256m
       SWAGGER_ENABLED: "false"
+      JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no .env}
     expose:
       - "8080"
     mem_limit: 800m

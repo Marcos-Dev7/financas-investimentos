@@ -9,5 +9,11 @@ public record LoginRequestDTO(
         String email,
 
         @NotBlank(message = "A senha é obrigatória")
-        String senha
-) {}
+        String senha,
+
+        Boolean manterConectado
+) {
+    public LoginRequestDTO(String email, String senha) {
+        this(email, senha, false);
+    }
+}

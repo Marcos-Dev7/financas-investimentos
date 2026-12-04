@@ -1,6 +1,6 @@
-import { state } from './state.js?v=5.4';
-import { apiFetch } from './api.js?v=5.4';
-import { escapeHtml, formatarValorInput, formatCurrency, parseValorMonetario, showToast } from './ui.js?v=5.4';
+import { state } from './state.js?v=5.5';
+import { apiFetch } from './api.js?v=5.5';
+import { escapeHtml, formatarValorInput, formatCurrency, parseValorMonetario, showToast } from './ui.js?v=5.5';
 
 let ultimoResumoInvestimentos = null;
 
