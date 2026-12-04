@@ -645,7 +645,8 @@
     min-width: 0;
 }
 
-.topbar .mobile-menu-btn {
+.topbar .mobile-menu-btn,
+.topbar .mobile-top-account-btn {
     display: none;
 }
 
@@ -776,6 +777,8 @@
 
 @media (max-width: 1024px) {
     .app-sidebar {
+        padding-top: calc(var(--space-5) + env(safe-area-inset-top));
+        padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
         transform: translateX(-100%);
         visibility: hidden;
         box-shadow: var(--shadow-lg);
@@ -795,8 +798,17 @@
         margin-left: 0;
     }
 
-    .topbar .mobile-menu-btn {
+    .topbar .mobile-menu-btn,
+    .topbar .mobile-top-account-btn {
         display: inline-flex;
+        min-width: 40px;
+        min-height: 40px;
+    }
+
+    .topbar .mobile-top-account-btn.active {
+        color: var(--accent-secondary);
+        background-color: var(--accent-soft);
+        border-color: var(--accent-border);
     }
 
     /* ==============================================================
@@ -1042,31 +1054,39 @@
     .mobile-nav-cta {
         background-color: var(--accent-primary);
         color: var(--text-on-accent);
-        font-weight: 600;
-        max-width: 96px;
+        font-weight: 700;
+        border-radius: 14px;
+        max-width: 82px;
+        min-height: 46px;
+        margin: 0 0.15rem;
+        box-shadow: 0 4px 14px rgba(201, 164, 90, 0.28);
     }
 
-    /* Topbar mobile enxuta e alinhada */
+    /* Topbar mobile com safe-area real do iPhone (Dynamic Island / Status Bar) */
     .topbar {
-        min-height: 54px;
+        min-height: calc(54px + env(safe-area-inset-top));
+        padding-top: env(safe-area-inset-top);
     }
 
     .topbar-inner {
         flex-wrap: wrap;
         gap: var(--space-2);
         padding-top: 0.45rem;
-        padding-bottom: 0.45rem;
+        padding-bottom: 0.5rem;
     }
 
     .topbar-left {
-        flex: 1 1 auto;
+        width: 100%;
+        justify-content: space-between;
+        gap: var(--space-2);
     }
 
     .topbar-page-title {
+        flex: 1 1 auto;
         font-size: var(--text-base);
-        white-space: normal;
-        overflow: visible;
-        text-overflow: clip;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
         line-height: 1.25;
     }
 
@@ -1078,19 +1098,34 @@
 
     .month-selector-wrap {
         flex: 1;
+        min-width: 0;
         justify-content: space-between;
     }
 
+    .month-selector-wrap .btn-icon {
+        min-width: 40px;
+        min-height: 40px;
+        flex-shrink: 0;
+    }
+
     .select-mes {
-        flex: 1;
+        flex: 1 1 auto;
+        min-width: 0;
         text-align: center;
-        min-height: 36px;
+        min-height: 40px;
         padding: 0 0.25rem;
     }
 
+    .select-ano {
+        flex: 0 0 auto;
+        min-width: 68px;
+        padding: 0 0.45rem;
+    }
+
     .btn-theme-toggle {
-        min-height: 38px;
+        min-height: 40px;
         padding: 0 0.65rem;
+        flex-shrink: 0;
     }
 
     /* KPIs em grade 2x2 compacta no celular (todos os 4 visíveis de uma vez) */

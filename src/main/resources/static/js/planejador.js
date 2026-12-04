@@ -1,5 +1,5 @@
-import { MESES_LABEL, state } from './state.js?v=5.3';
-import { apiFetch } from './api.js?v=5.3';
+import { MESES_LABEL, state } from './state.js?v=5.4';
+import { apiFetch } from './api.js?v=5.4';
 import {
     ICON_SVG,
     confirmarAcaoDestrutiva,
@@ -9,7 +9,7 @@ import {
     isoToBrDate,
     parseValorMonetario,
     showToast
-} from './ui.js?v=5.3';
+} from './ui.js?v=5.4';
 
 let onDadosImportadosCallback = null;
 let previewItensAtual = [];

@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=5.3';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=5.3';
+} from './state.js?v=5.4';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=5.4';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -40,20 +40,30 @@ import {
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js?v=5.3';
+} from './ui.js?v=5.4';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js?v=5.3';
-import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=5.3';
-import { carregarInvestimentos, inicializarInvestimentos } from './investimentos.js?v=5.3';
+} from './reactbits.js?v=5.4';
+import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=5.4';
+import { carregarInvestimentos, inicializarInvestimentos } from './investimentos.js?v=5.4';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
    ========================================== */
+function sincronizarBarraInferiorMobile() {
+    const invBtn = document.getElementById('mobileNavInvestimentosBtn');
+    const famBtn = document.getElementById('mobileNavFamiliaBtn');
+    const accBtn = document.getElementById('mobileNavAccountBtn');
+    const ambasVisiveis = invBtn && famBtn
+        && !invBtn.classList.contains('hidden')
+        && !famBtn.classList.contains('hidden');
+    accBtn?.classList.toggle('hidden', Boolean(ambasVisiveis));
+}
+
 function atualizarDadosUsuarioNaTela() {
     if (!state.user) return;
     document.getElementById('userNameDisplay').textContent = state.user.nome;
@@ -96,6 +106,7 @@ function atualizarDadosUsuarioNaTela() {
     document.getElementById('perfilBadgePro')?.classList.toggle('hidden', !isPro);
     document.getElementById('navInvestimentosBtn')?.classList.toggle('hidden', !isPro);
     document.getElementById('mobileNavInvestimentosBtn')?.classList.toggle('hidden', !isPro);
+    sincronizarBarraInferiorMobile();
 }
 
 function alternarSubmenuConta(expandir) {
@@ -181,6 +192,7 @@ function navegarPara(aba, subAbaConta = null) {
     const mobileNavInvestimentosBtn = document.getElementById('mobileNavInvestimentosBtn');
     const mobileNavFamiliaBtn = document.getElementById('mobileNavFamiliaBtn');
     const mobileNavAccountBtn = document.getElementById('mobileNavAccountBtn');
+    const mobileTopAccountBtn = document.getElementById('mobileTopAccountBtn');
     const monthSelectorBar = document.getElementById('monthSelectorBar');
     const topbarTitle = document.getElementById('topbarPageTitle');
 
@@ -190,7 +202,7 @@ function navegarPara(aba, subAbaConta = null) {
     familiaView?.classList.add('hidden');
     accountView.classList.add('hidden');
 
-    [navDashboardBtn, navPlannerBtn, navInvestimentosBtn, navFamiliaBtn, navAccountBtn, mobileNavDashboardBtn, mobileNavPlannerBtn, mobileNavInvestimentosBtn, mobileNavFamiliaBtn, mobileNavAccountBtn].forEach(btn => {
+    [navDashboardBtn, navPlannerBtn, navInvestimentosBtn, navFamiliaBtn, navAccountBtn, mobileNavDashboardBtn, mobileNavPlannerBtn, mobileNavInvestimentosBtn, mobileNavFamiliaBtn, mobileNavAccountBtn, mobileTopAccountBtn].forEach(btn => {
         if (!btn) return;
         btn.classList.remove('active');
         btn.removeAttribute('aria-current');
@@ -211,6 +223,8 @@ function navegarPara(aba, subAbaConta = null) {
         navAccountBtn.setAttribute('aria-current', 'page');
         mobileNavAccountBtn?.classList.add('active');
         mobileNavAccountBtn?.setAttribute('aria-current', 'page');
+        mobileTopAccountBtn?.classList.add('active');
+        mobileTopAccountBtn?.setAttribute('aria-current', 'page');
         monthSelectorBar.classList.add('hidden');
         atualizarDadosUsuarioNaTela();
         document.getElementById('statTotalDespesas').textContent = String(state.totalDespesasCount || state.despesas.length);
@@ -482,6 +496,7 @@ function limparSessao() {
     document.getElementById('mobileNavInvestimentosBtn')?.classList.add('hidden');
     document.getElementById('sidebarBadgePro')?.classList.add('hidden');
     document.getElementById('perfilBadgePro')?.classList.add('hidden');
+    sincronizarBarraInferiorMobile();
     fecharSidebarMobile();
     fecharSheetAuthMobile();
     mostrarTelaAuth('login');
@@ -811,6 +826,7 @@ async function carregarModuloFamilia() {
             navFamiliaBtn.classList.toggle('hidden', !painel.possuiFamiliaAtiva);
         }
         document.getElementById('mobileNavFamiliaBtn')?.classList.toggle('hidden', !painel.possuiFamiliaAtiva);
+        sincronizarBarraInferiorMobile();
         if (!painel.possuiFamiliaAtiva && state.abaAtiva === 'familia') {
             navegarPara('dashboard');
         }
@@ -1683,6 +1699,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('mobileNavInvestimentosBtn')?.addEventListener('click', () => navegarPara('investments'));
     document.getElementById('mobileNavFamiliaBtn')?.addEventListener('click', () => navegarPara('familia'));
     document.getElementById('mobileNavAccountBtn')?.addEventListener('click', () => navegarPara('account'));
+    document.getElementById('mobileTopAccountBtn')?.addEventListener('click', () => navegarPara('account'));
     inicializarPlanejador(() => atualizarTudo());
     inicializarInvestimentos();
     document.getElementById('mobileBtnNovaDespesa')?.addEventListener('click', () => {

@@ -385,4 +385,45 @@ class FamiliaServiceTest {
         assertThat(resumoFam.despesasPreviasFixasFamiliares()).isEqualByComparingTo("650.00");
         assertThat(resumoFam.saldoDisponivelFamiliar()).isEqualByComparingTo("2350.00");
     }
+
+    @Test
+    @DisplayName("Deve incluir prévias de receitas fixas na renda familiar de meses futuros (ex.: Fevereiro)")
+    void deveSomarReceitasFixasPreviasNaRendaFamiliarFutura() {
+        autenticarComo(titular);
+        MembroFamilia vinculo = new MembroFamilia(
+                10L, titular, conjuge, "ana@email.com", "tok",
+                LocalDateTime.now().plusHours(24), StatusFamilia.ACEITO,
+                true, true, true, true, LocalDateTime.now()
+        );
+        when(membroFamiliaRepository.findByTitularIdOrderByDataCriacaoDesc(1L)).thenReturn(List.of(vinculo));
+
+        java.time.YearMonth ymAtual = java.time.YearMonth.now();
+        java.time.YearMonth ymMais1 = ymAtual.plusMonths(1);
+        java.time.YearMonth ymMais2 = ymAtual.plusMonths(2);
+        Mes mesAtual = Mes.values()[ymAtual.getMonthValue() - 1];
+        Mes mesMais1 = Mes.values()[ymMais1.getMonthValue() - 1];
+        Mes mesMais2 = Mes.values()[ymMais2.getMonthValue() - 1];
+
+        Saldo salarioTitular = new Saldo("Salário Marcos", new BigDecimal("3800.00"), mesAtual, ymAtual.getYear(), true, true);
+        salarioTitular.setUsuario(titular);
+        Saldo salarioConjuge = new Saldo("Salário Ana", new BigDecimal("2000.00"), mesAtual, ymAtual.getYear(), true, true);
+        salarioConjuge.setUsuario(conjuge);
+        Saldo parcelaFev = new Saldo("Divida TV", new BigDecimal("165.00"), mesMais2, ymMais2.getYear(), false, false);
+        parcelaFev.setUsuario(titular);
+
+        when(saldoRepository.findByMesAndAnoAndUsuarioIdIn(mesAtual, ymAtual.getYear(), Set.of(1L, 2L)))
+                .thenReturn(List.of(salarioTitular, salarioConjuge));
+        when(saldoRepository.findByMesAndAnoAndUsuarioIdIn(mesMais1, ymMais1.getYear(), Set.of(1L, 2L)))
+                .thenReturn(List.of());
+        when(saldoRepository.findByMesAndAnoAndUsuarioIdIn(mesMais2, ymMais2.getYear(), Set.of(1L, 2L)))
+                .thenReturn(List.of(parcelaFev));
+        when(despesaRepository.findByMesAndAnoAndUsuarioIdIn(any(Mes.class), anyInt(), eq(Set.of(1L, 2L))))
+                .thenReturn(List.of());
+
+        ResumoFamiliaResponseDTO resumoFev = familiaService.calcularResumoFamilia(mesMais2, ymMais2.getYear());
+
+        assertThat(resumoFev.receitaTotalFamiliar()).isEqualByComparingTo("5965.00");
+        assertThat(resumoFev.saldoDisponivelFamiliar()).isEqualByComparingTo("5965.00");
+        assertThat(resumoFev.saldoCaixaAtualFamiliar()).isEqualByComparingTo("0.00");
+    }
 }
