@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS mensageria_vinculo (
+    id BIGSERIAL PRIMARY KEY,
+    usuario_id BIGINT NOT NULL UNIQUE REFERENCES usuario(id) ON DELETE CASCADE,
+    canal VARCHAR(20) NOT NULL DEFAULT 'TELEGRAM',
+    chat_id VARCHAR(80),
+    telefone VARCHAR(30),
+    codigo_vinculacao VARCHAR(16),
+    ativo BOOLEAN NOT NULL DEFAULT FALSE,
+    notificar_vencimentos BOOLEAN NOT NULL DEFAULT TRUE,
+    atualizado_em TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

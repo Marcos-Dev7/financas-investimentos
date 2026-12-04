@@ -37,6 +37,12 @@ public class OpenFinanceController {
         return ResponseEntity.ok(pluggyOpenFinanceService.obterVisaoCompleta(atualizar));
     }
 
+    @Operation(summary = "Solicita sincronização em tempo real dos bancos conectados na Pluggy")
+    @PostMapping("/sincronizar")
+    public ResponseEntity<OpenFinanceVisaoDTO> sincronizarBancos() {
+        return ResponseEntity.ok(pluggyOpenFinanceService.sincronizarItensNosBancos());
+    }
+
     @Operation(summary = "Lista as contas bancárias e cartões vinculados aos itens configurados no Meu Pluggy")
     @GetMapping("/contas")
     public ResponseEntity<List<ContaPluggyDTO>> listarContas() {

@@ -4,15 +4,19 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0C0A08">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="FinancialFamily">
     <meta name="description" content="FinancialFamily: controle financeiro pessoal e familiar com previsão de sobra livre, baixas de pagamento e visão consolidada por membro.">
     <title>FinancialFamily | Gestão Financeira Familiar</title>
+    <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=5.2">
-    <link rel="stylesheet" href="/css/layout.css?v=5.2">
-    <link rel="stylesheet" href="/css/components.css?v=5.2">
-    <link rel="stylesheet" href="/css/reactbits.css?v=5.2">
+    <link rel="stylesheet" href="/css/tokens.css?v=5.3">
+    <link rel="stylesheet" href="/css/layout.css?v=5.3">
+    <link rel="stylesheet" href="/css/components.css?v=5.3">
+    <link rel="stylesheet" href="/css/reactbits.css?v=5.3">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -872,6 +876,29 @@
                             <div class="panel session-privacy-panel">
                                 <div class="panel-header">
                                     <div>
+                                        <div class="action-group">
+                                            <h3>Alertas no Celular (Telegram &amp; Ponte WhatsApp)</h3>
+                                            <span class="badge badge-neutral" id="badgeStatusMensageria">Verificando...</span>
+                                        </div>
+                                        <p class="panel-subtitle" id="mensageriaSubtitulo">Receba alertas diários de contas a vencer e dê baixa enviando /pagar ID ou /gastei 45,90 Mercado.</p>
+                                    </div>
+                                    <div class="action-group">
+                                        <button type="button" class="btn btn-primary btn-sm" id="btnGerarCodigoTelegram">Gerar Código</button>
+                                        <button type="button" class="btn btn-outline btn-sm hidden" id="btnTestarTelegram">Testar Alerta</button>
+                                        <button type="button" class="btn btn-danger-ghost btn-sm hidden" id="btnDesvincularTelegram">Desvincular</button>
+                                    </div>
+                                </div>
+                                <div id="boxCodigoTelegram" class="hidden totp-setup-box">
+                                    <p class="panel-subtitle">Envie o comando abaixo para <strong id="telegramBotHandle">seu bot</strong> no Telegram:</p>
+                                    <div class="totp-secret-row">
+                                        <code class="totp-secret-code" id="codigoVinculoTelegram">/vincular ------</code>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="panel session-privacy-panel">
+                                <div class="panel-header">
+                                    <div>
                                         <h3>Sessão e Privacidade (LGPD)</h3>
                                         <p class="panel-subtitle">Ajuste suas preferências de cookies neste navegador ou encerre sua sessão atual</p>
                                     </div>
@@ -1242,7 +1269,10 @@
                                 <h3>Open Finance — Meu Pluggy (Privado)</h3>
                                 <p class="panel-subtitle" id="openFinanceStatusTexto">Conectado via credenciais do servidor.</p>
                             </div>
-                            <button type="button" class="btn btn-primary btn-sm" id="btnCarregarContasPluggy">Carregar Dados</button>
+                            <div class="action-group">
+                                <button type="button" class="btn btn-outline btn-sm" id="btnSincronizarBancosPluggy">Sincronizar Bancos</button>
+                                <button type="button" class="btn btn-primary btn-sm" id="btnCarregarContasPluggy">Carregar Dados</button>
+                            </div>
                         </div>
 
                         <div id="pluggyConexoesWrap" class="hidden pluggy-connections-wrap"></div>
@@ -1397,15 +1427,46 @@
                 <div class="panel">
                     <div class="panel-header">
                         <div>
-                            <h3>Reserva de Emergência em CDB &amp; Alertas</h3>
+                            <h3>Reserva de Emergência em CDB</h3>
                             <p class="panel-subtitle" id="invReservaMetaHint">Baseado nos seus gastos fixos mensais do Painel</p>
                         </div>
                         <strong class="tabular" id="invReservaTexto">R$ 0,00 de R$ 0,00</strong>
                     </div>
-                    <div class="progress-wrap progress-lg" style="margin-bottom: var(--space-4);">
+                    <div class="progress-wrap progress-lg">
                         <div class="progress-bar" id="invReservaProgressBar" style="width: 0%;"></div>
                     </div>
-                    <div id="listaAlertasInvestimentos" class="inv-alerts-list"></div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-header">
+                        <div>
+                            <h3>Onde Comprar e Oportunidades do Mercado</h3>
+                            <p class="panel-subtitle">Diagnóstico prático alinhado ao seu perfil de risco (sem girar patrimônio para evitar IR)</p>
+                        </div>
+                    </div>
+                    <div id="listaOportunidadesMercado" class="inv-opportunities-grid"></div>
+                </div>
+
+                <div class="panel inv-ia-panel" id="cardConsultorIaPro">
+                    <div class="panel-header">
+                        <div>
+                            <div class="action-group">
+                                <h3>Consultor IA da Carteira</h3>
+                                <span class="badge-pro">PRO</span>
+                            </div>
+                            <p class="panel-subtitle">Análise inteligente com Gemini cruzando sua carteira e o mercado (somente números anonimizados)</p>
+                        </div>
+                    </div>
+                    <form id="formConsultorIa" class="inv-ia-form">
+                        <div class="form-group">
+                            <label for="inputPerguntaIa" class="sr-only">Pergunta opcional ao Consultor IA</label>
+                            <input type="text" id="inputPerguntaIa" maxlength="300" placeholder="Opcional: pergunte algo (ex.: Vale a pena aportar em MXRF11 ou Tesouro IPCA+ hoje?)">
+                        </div>
+                        <button type="submit" class="btn btn-primary" id="btnAnalisarCarteiraIa">Analisar com IA</button>
+                    </form>
+                    <div id="boxRespostaIa" class="inv-ia-response">
+                        Clique em <strong>Analisar com IA</strong> para receber uma leitura personalizada dos seus investimentos e do cenário atual.
+                    </div>
                 </div>
 
                 <div class="panel">
@@ -1827,8 +1888,19 @@
         </div>
     </div>
 
+    <aside class="ios-install-banner hidden" id="iosInstallBanner" role="region" aria-label="Instalar aplicativo no iPhone">
+        <div class="cookie-banner-content">
+            <p>
+                <strong>Instale no iPhone:</strong> toque no botão <strong>Compartilhar ↑</strong> do Safari e depois em <strong>Adicionar à Tela de Início</strong> para abrir como aplicativo.
+            </p>
+            <div class="cookie-banner-actions">
+                <button type="button" class="btn btn-primary btn-sm" id="btnFecharIosInstall">Entendi</button>
+            </div>
+        </div>
+    </aside>
+
     <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=5.2"></script>
+    <script type="module" src="/js/main.js?v=5.3"></script>
 </body>
 </html>

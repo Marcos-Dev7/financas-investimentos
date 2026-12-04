@@ -66,6 +66,8 @@ public class SecurityConfig {
                                 "/logo.png",
                                 "/favicon.ico",
                                 "/favicon-32x32.png",
+                                "/manifest.webmanifest",
+                                "/sw.js",
                                 "/error",
                                 "/assets/**"
                         ).permitAll()
@@ -78,7 +80,9 @@ public class SecurityConfig {
                                 "/auth/reenviar-codigo",
                                 "/auth/esqueci-senha",
                                 "/auth/redefinir-senha",
-                                "/openfinance/webhook"
+                                "/openfinance/webhook",
+                                "/mensageria/telegram/webhook",
+                                "/mensageria/whatsapp/webhook"
                         ).permitAll()
                         .anyRequest().authenticated()
                 )

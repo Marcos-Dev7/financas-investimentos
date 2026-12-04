@@ -133,6 +133,9 @@ public class InvestimentosService {
         List<String> alertas = gerarAlertas(
                 perfilAtivo, estrategia, gastoFixoMensal, reservaIdealCdb, saldoLiquidez, faltaReservaCdb, classes, indicadores, radarMercado
         );
+        List<OportunidadeMercadoDTO> oportunidades = gerarOportunidadesEstruturadas(
+                perfilAtivo, pctReservaCdb, faltaReservaCdb, classes, indicadores, radarMercado
+        );
         List<PerfilEstrategiaSugeridaDTO> perfisDisponiveis = Arrays.stream(PerfilRiscoInvestimento.values())
                 .map(PerfilEstrategiaSugeridaDTO::de)
                 .toList();
@@ -170,6 +173,7 @@ public class InvestimentosService {
                 radarMercado,
                 plano,
                 alertas,
+                oportunidades,
                 perfisDisponiveis
         );
     }
@@ -401,6 +405,99 @@ public class InvestimentosService {
                 .forEach(a -> alertas.add(a.ticker() + " negocia " + a.variacao52SemPct().abs() + "% abaixo da máxima de 52 semanas (R$ " + a.precoAtual() + ")."));
 
         return alertas;
+    }
+
+    private List<OportunidadeMercadoDTO> gerarOportunidadesEstruturadas(
+            PerfilRiscoInvestimento perfil,
+            BigDecimal pctReservaCdb,
+            BigDecimal faltaReservaCdb,
+            List<ClasseAlocacaoDTO> classes,
+            IndicadoresMercadoDTO indicadores,
+            List<AtivoMercadoDTO> radar
+    ) {
+        List<OportunidadeMercadoDTO> lista = new ArrayList<>();
+
+        // Card 1: Reserva & Taxa CDI
+        String cdiTxt = indicadores.cdiAnual() != null ? indicadores.cdiAnual() + "% a.a." : "patamar elevado";
+        if (faltaReservaCdb.compareTo(new BigDecimal("20.00")) >= 0) {
+            int pctAporteCdb = perfil.getFracaoPrioridadeReserva().multiply(CEM).intValue();
+            lista.add(new OportunidadeMercadoDTO(
+                    "1º Passo • Segurança",
+                    "PRIORIDADE",
+                    "CDB 100%+ CDI (" + pctAporteCdb + "% do aporte)",
+                    "Técnica: Colchão de Liquidez",
+                    "Sua reserva em CDB está em " + pctReservaCdb + "%. Com o CDI em " + cdiTxt + ", você protege seu caixa com liquidez diária antes de acelerar renda variável."
+            ));
+        } else {
+            lista.add(new OportunidadeMercadoDTO(
+                    "Reserva Completa",
+                    "OK",
+                    "Colchão de Segurança Atingido",
+                    "Técnica: Reserva Formada",
+                    "Sua reserva de " + perfil.getMesesReservaPadrao() + " meses em CDB está coberta. Os novos aportes podem focar 100% nas classes atrasadas da carteira."
+            ));
+        }
+
+        // Card 2: Melhor oportunidade em FIIs / Ações com desconto vs máx 52s
+        ClasseAlocacaoDTO classeVariavelAtrasada = classes.stream()
+                .filter(c -> ("FIIS".equals(c.chave()) || "ACOES".equals(c.chave())) && c.pctAlvo() > 0)
+                .min(Comparator.comparing(ClasseAlocacaoDTO::desvioPct))
+                .orElse(null);
+
+        List<AtivoMercadoDTO> descontados = radar.stream()
+                .filter(a -> ("FIIs".equals(a.classe()) || "Ações / ETFs".equals(a.classe()))
+                        && a.variacao52SemPct() != null && a.variacao52SemPct().compareTo(new BigDecimal("-5.0")) <= 0)
+                .sorted(Comparator.comparing(AtivoMercadoDTO::variacao52SemPct))
+                .limit(2)
+                .toList();
+
+        if (!descontados.isEmpty() && classeVariavelAtrasada != null && classeVariavelAtrasada.desvioPct().compareTo(BigDecimal.ZERO) < 0) {
+            String nomes = descontados.stream()
+                    .map(a -> a.ticker() + " (" + a.variacao52SemPct() + "% • R$ " + a.precoAtual() + ")")
+                    .collect(java.util.stream.Collectors.joining(" e "));
+            lista.add(new OportunidadeMercadoDTO(
+                    "Oportunidade B3",
+                    "OPORTUNIDADE",
+                    "Comprar com Desconto em " + classeVariavelAtrasada.nome(),
+                    "Técnica: Aportes Constantes (Sem Vender)",
+                    classeVariavelAtrasada.nome() + " está " + classeVariavelAtrasada.desvioPct().abs() + " p.p. abaixo da meta. "
+                            + nomes + " negociam abaixo da máxima de 52s, reduzindo seu preço médio."
+            ));
+        } else {
+            ClasseAlocacaoDTO maisAtrasada = classes.stream()
+                    .filter(c -> c.pctAlvo() > 0)
+                    .min(Comparator.comparing(ClasseAlocacaoDTO::desvioPct))
+                    .orElse(null);
+            if (maisAtrasada != null) {
+                lista.add(new OportunidadeMercadoDTO(
+                        "Reequilíbrio",
+                        "BALANCEAR",
+                        "Reforçar " + maisAtrasada.nome(),
+                        "Técnica: Bandas de Rebalanceamento (±" + perfil.getBandaToleranciaPp() + " p.p.)",
+                        "Mantenha os ativos acima do alvo sem vender (evita IR) e direcione o novo aporte para " + maisAtrasada.nome()
+                                + " (" + maisAtrasada.pctAtual() + "% atual vs " + maisAtrasada.pctAlvo() + "% alvo)."
+                ));
+            }
+        }
+
+        // Card 3: Tesouro Direto / Macro
+        AtivoMercadoDTO melhorTesouro = radar.stream()
+                .filter(a -> "Tesouro Direto".equals(a.classe()))
+                .max(Comparator.comparing(a -> a.dividendYield12m() != null ? a.dividendYield12m() : BigDecimal.ZERO))
+                .orElse(null);
+        String tesouroTitulo = melhorTesouro != null ? melhorTesouro.ticker() : "Tesouro IPCA+ / Selic";
+        String tesouroDetalhe = melhorTesouro != null && melhorTesouro.dividendYield12m() != null
+                ? "Hoje com taxa de " + melhorTesouro.dividendYield12m() + "% a.a."
+                : "Proteção real contra inflação e juros altos.";
+        lista.add(new OportunidadeMercadoDTO(
+                "Cenário Macro • BCB",
+                "MACRO",
+                tesouroTitulo,
+                "Técnica: Travamento de Juro Real",
+                tesouroDetalhe + " Alinhado ao seu perfil " + perfil.getTitulo() + " para ancorar a carteira no longo prazo."
+        ));
+
+        return lista;
     }
 
     private String classificarInvestimentoPluggy(InvestimentoPluggyDTO inv) {

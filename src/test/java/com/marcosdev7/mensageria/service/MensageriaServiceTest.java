@@ -1,0 +1,94 @@
+package com.marcosdev7.mensageria.service;
+
+import com.marcosdev7.financas.domain.Despesa;
+import com.marcosdev7.financas.domain.Mes;
+import com.marcosdev7.financas.repository.DespesaRepository;
+import com.marcosdev7.mensageria.domain.MensageriaVinculo;
+import com.marcosdev7.mensageria.repository.MensageriaVinculoRepository;
+import com.marcosdev7.usuarios.domain.Usuario;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class MensageriaServiceTest {
+
+    @Mock
+    private MensageriaVinculoRepository vinculoRepository;
+    @Mock
+    private DespesaRepository despesaRepository;
+    @Mock
+    private TelegramCanalMensageria telegramCanal;
+    @Mock
+    private WhatsAppBridgeCanalMensageria whatsAppBridge;
+
+    @InjectMocks
+    private MensageriaService mensageriaService;
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    @DisplayName("Fail-closed: deve rejeitar webhook Telegram com segredo inválido")
+    void deveRejeitarWebhookTelegramInvalido() {
+        when(telegramCanal.isHabilitado()).thenReturn(true);
+        ReflectionTestUtils.setField(mensageriaService, "telegramWebhookSecret", "segredo-tg");
+
+        assertThatThrownBy(() -> mensageriaService.processarWebhookTelegram("{\"message\":{}}", "errado"))
+                .isInstanceOf(BadCredentialsException.class);
+    }
+
+    @Test
+    @DisplayName("Deve vincular chat, dar baixa em despesa própria e lançar gasto via comando")
+    void deveVincularDarBaixaELancarGasto() {
+        Usuario dono = new Usuario(1L, "Marcos", "marcos@email.com", "hash");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(dono, null, dono.getAuthorities())
+        );
+
+        MensageriaVinculo vinculo = new MensageriaVinculo(dono);
+        vinculo.prepararCodigoVinculacao("ABC123");
+        when(vinculoRepository.findByCodigoVinculacao("ABC123")).thenReturn(Optional.of(vinculo));
+
+        String respVincular = mensageriaService.processarComandoTexto("TELEGRAM", "99999", "/vincular ABC123");
+        assertThat(respVincular).contains("vinculada com sucesso");
+        assertThat(vinculo.getAtivo()).isTrue();
+        assertThat(vinculo.getChatId()).isEqualTo("99999");
+
+        when(vinculoRepository.findByCanalAndChatIdAndAtivoTrue("TELEGRAM", "99999")).thenReturn(Optional.of(vinculo));
+        Despesa energia = new Despesa("Energia", Mes.DEZEMBRO, 2026, new BigDecimal("180.00"), false, LocalDate.now(), "Moradia");
+        when(despesaRepository.findByIdAndUsuarioId(42L, 1L)).thenReturn(Optional.of(energia));
+
+        String respPagar = mensageriaService.processarComandoTexto("TELEGRAM", "99999", "/pagar 42");
+        assertThat(respPagar).contains("marcada como PAGA");
+        assertThat(energia.getIsPaga()).isTrue();
+
+        when(despesaRepository.save(any(Despesa.class))).thenAnswer(inv -> inv.getArgument(0));
+        String respGastei = mensageriaService.processarComandoTexto("TELEGRAM", "99999", "/gastei 45,90 Mercado");
+        assertThat(respGastei).contains("Gasto lançado");
+        ArgumentCaptor<Despesa> captor = ArgumentCaptor.forClass(Despesa.class);
+        verify(despesaRepository, atLeastOnce()).save(captor.capture());
+        assertThat(captor.getValue().getValor()).isEqualByComparingTo("45.90");
+        assertThat(captor.getValue().getIsPaga()).isTrue();
+    }
+}

@@ -30,5 +30,6 @@ public record CarteiraInvestimentosResponseDTO(
         List<AtivoMercadoDTO> radarMercado,
         List<SugestaoAporteDTO> planoAporteMensal,
         List<String> alertas,
+        List<OportunidadeMercadoDTO> oportunidades,
         List<PerfilEstrategiaSugeridaDTO> perfisDisponiveis
 ) {}

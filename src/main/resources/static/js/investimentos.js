@@ -1,6 +1,6 @@
-import { state } from './state.js?v=5.2';
-import { apiFetch } from './api.js?v=5.2';
-import { escapeHtml, formatarValorInput, formatCurrency, parseValorMonetario, showToast } from './ui.js?v=5.2';
+import { state } from './state.js?v=5.3';
+import { apiFetch } from './api.js?v=5.3';
+import { escapeHtml, formatarValorInput, formatCurrency, parseValorMonetario, showToast } from './ui.js?v=5.3';
 
 let ultimoResumoInvestimentos = null;
 
@@ -78,6 +78,33 @@ export function inicializarInvestimentos() {
             showToast(err.message, 'error');
         } finally {
             card.disabled = false;
+        }
+    });
+
+    document.getElementById('formConsultorIa')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('btnAnalisarCarteiraIa');
+        const box = document.getElementById('boxRespostaIa');
+        const pergunta = document.getElementById('inputPerguntaIa')?.value.trim() || '';
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Analisando carteira...';
+        }
+        try {
+            const resp = await apiFetch('/investimentos/consultor-ia', {
+                method: 'POST',
+                body: JSON.stringify({ pergunta: pergunta || null })
+            });
+            if (box && resp) {
+                box.innerHTML = `${escapeHtml(resp.analise || '')}<small class="inv-ia-meta">${escapeHtml(resp.avisoPrivacidade || '')} • Gerado em ${escapeHtml(resp.geradoEm || '')} (${escapeHtml(resp.modelo || '')})</small>`;
+            }
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Analisar com IA';
+            }
         }
     });
 }
@@ -165,12 +192,24 @@ function renderizarCarteiraInvestimentos(d) {
     document.getElementById('estPctAcoes').value = d.pctAcoes ?? 15;
     document.getElementById('estTickersMonitorados').value = d.tickersMonitorados || '';
 
-    const alertasEl = document.getElementById('listaAlertasInvestimentos');
-    if (alertasEl) {
-        const alertas = d.alertas || [];
-        alertasEl.innerHTML = alertas.length === 0
-            ? '<div class="empty-state-sm">Nenhum alerta no momento.</div>'
-            : alertas.map(a => `<div class="inv-alert-item">${escapeHtml(a)}</div>`).join('');
+    const oppEl = document.getElementById('listaOportunidadesMercado');
+    if (oppEl) {
+        const opps = d.oportunidades || [];
+        oppEl.innerHTML = opps.length === 0
+            ? '<div class="empty-state-sm">Nenhuma oportunidade calculada no momento.</div>'
+            : opps.map(o => {
+                const badgeCls = o.nivel === 'PRIORIDADE' || o.nivel === 'OK'
+                    ? 'badge-paga'
+                    : (o.nivel === 'OPORTUNIDADE' ? 'badge-fixa' : 'badge-parcela');
+                return `
+                    <article class="inv-opp-card rb-spotlight">
+                        <div><span class="badge ${badgeCls}">${escapeHtml(o.tag || '')}</span></div>
+                        <strong>${escapeHtml(o.titulo || '')}</strong>
+                        <span class="inv-opp-tecnica">${escapeHtml(o.tecnica || '')}</span>
+                        <p>${escapeHtml(o.explicacao || '')}</p>
+                    </article>
+                `;
+            }).join('');
     }
 
     const tbodyClasses = document.getElementById('tbodyAlocacaoClasses');

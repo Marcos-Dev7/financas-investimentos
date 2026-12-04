@@ -59,6 +59,7 @@ public class PluggyOpenFinanceService {
     private static final long WEBHOOK_TOLERANCIA_SEGUNDOS = 300L;
     private static final int MAX_WEBHOOK_HISTORICO = 20;
     private static final DateTimeFormatter HORA_BR_FMT = DateTimeFormatter.ofPattern("dd/MM HH:mm:ss").withZone(ZoneId.of("America/Sao_Paulo"));
+    private static final DateTimeFormatter SYNC_DATA_HORA_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.of("America/Sao_Paulo"));
     private static final ExecutorService PLUGGY_EXECUTOR = Executors.newFixedThreadPool(4, r -> {
         Thread t = new Thread(r, "ff-pluggy-http");
         t.setDaemon(true);
@@ -214,7 +215,7 @@ public class PluggyOpenFinanceService {
                 status = itemNode.path("status").asText("DESCONHECIDO");
                 executionStatus = itemNode.path("executionStatus").asText("");
                 String updRaw = itemNode.path("lastUpdatedAt").asText("");
-                ultimoSync = updRaw.length() >= 10 ? updRaw.substring(0, 10) : "";
+                ultimoSync = formatarDataHoraSync(updRaw);
                 String errMsg = itemNode.path("error").path("message").asText("").trim();
                 if (!errMsg.isBlank()) {
                     detalheErro = ExtratoImportadorService.sanitizarDescricao(errMsg);
@@ -343,6 +344,54 @@ public class PluggyOpenFinanceService {
                 totalLimiteDisponivel,
                 totalInvestido
         );
+    }
+
+    public OpenFinanceVisaoDTO sincronizarItensNosBancos() {
+        Usuario usuario = exigirUsuarioAutenticado();
+        exigirAcessoAutorizado(usuario);
+
+        List<String> itemIds = listarItemIdsConfigurados();
+        if (itemIds.isEmpty()) {
+            throw new IllegalArgumentException("Nenhum itemId configurado em PLUGGY_ITEM_IDS na VPS.");
+        }
+
+        String apiKey = obterApiKeyPluggy();
+        List<CompletableFuture<Void>> tarefas = itemIds.stream()
+                .map(itemId -> CompletableFuture.runAsync(() -> dispararPatchItemPluggy(itemId, apiKey), PLUGGY_EXECUTOR))
+                .toList();
+        tarefas.forEach(CompletableFuture::join);
+        cacheVisaoPorUsuario.clear();
+        return obterVisaoCompleta(true);
+    }
+
+    protected void dispararPatchItemPluggy(String itemId, String apiKey) {
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(PLUGGY_API_BASE + "/items/" + itemId))
+                    .timeout(Duration.ofSeconds(12))
+                    .header("accept", "application/json")
+                    .header("content-type", "application/json")
+                    .header("X-API-KEY", apiKey)
+                    .method("PATCH", HttpRequest.BodyPublishers.ofString("{}"))
+                    .build();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                log.warn("PATCH /items/{} retornou status {}", itemId, response.statusCode());
+            }
+        } catch (Exception e) {
+            log.warn("Falha ao solicitar sincronização do item {}: {}", itemId, e.getMessage());
+        }
+    }
+
+    private String formatarDataHoraSync(String updRaw) {
+        if (updRaw == null || updRaw.isBlank()) {
+            return "";
+        }
+        try {
+            return SYNC_DATA_HORA_FMT.format(Instant.parse(updRaw.trim()));
+        } catch (Exception e) {
+            return updRaw.length() >= 10 ? updRaw.substring(0, 10) : "";
+        }
     }
 
     public List<ContaPluggyDTO> listarContasConectadas() {

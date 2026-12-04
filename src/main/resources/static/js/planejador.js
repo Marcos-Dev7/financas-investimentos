@@ -1,5 +1,5 @@
-import { MESES_LABEL, state } from './state.js?v=5.2';
-import { apiFetch } from './api.js?v=5.2';
+import { MESES_LABEL, state } from './state.js?v=5.3';
+import { apiFetch } from './api.js?v=5.3';
 import {
     ICON_SVG,
     confirmarAcaoDestrutiva,
@@ -9,7 +9,7 @@ import {
     isoToBrDate,
     parseValorMonetario,
     showToast
-} from './ui.js?v=5.2';
+} from './ui.js?v=5.3';
 
 let onDadosImportadosCallback = null;
 let previewItensAtual = [];
@@ -313,49 +313,69 @@ export function inicializarPlanejador(onDadosImportados) {
         }
     });
 
+    function aplicarVisaoPluggy(visao) {
+        const conexoes = visao?.conexoes || [];
+        const contas = visao?.contas || [];
+        const investimentos = visao?.investimentos || [];
+
+        renderizarConexoesPluggy(conexoes);
+        document.getElementById('pluggyTotalContas').textContent = formatCurrency(visao?.totalSaldoContas || 0);
+        document.getElementById('pluggyTotalFaturas').textContent = formatCurrency(visao?.totalFaturaCartoes || 0);
+        document.getElementById('pluggyLimiteDisp').textContent = formatCurrency(visao?.totalLimiteDisponivel || 0);
+        document.getElementById('pluggyTotalInvestido').textContent = formatCurrency(visao?.totalInvestido || 0);
+        document.getElementById('pluggyKpisWrap')?.classList.toggle('hidden', conexoes.length === 0 && contas.length === 0);
+
+        renderizarInvestimentosPluggy(investimentos);
+        renderizarWebhooksPluggy(visao?.ultimosWebhooks || []);
+
+        const select = document.getElementById('selectContaPluggy');
+        select.innerHTML = '';
+        contas.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            const prefixoBanco = c.instituicao ? `${c.instituicao} • ` : '';
+            const tipoRotulo = c.tipo === 'CREDIT' ? 'Cartão' : 'Conta';
+            opt.textContent = `${prefixoBanco}${c.nome} (${tipoRotulo}) — ${formatCurrency(c.saldo)}`;
+            select.appendChild(opt);
+        });
+
+        if (contas.length === 0) {
+            document.getElementById('pluggySyncControls')?.classList.add('hidden');
+            showToast('Conexões consultadas, mas nenhuma conta ativa retornou saldos ainda.', 'error');
+        } else {
+            document.getElementById('pluggySyncControls')?.classList.remove('hidden');
+            showToast(`${conexoes.length} conexão(ões) consultada(s) e ${contas.length} conta(s) carregada(s).`);
+        }
+    }
+
     document.getElementById('btnCarregarContasPluggy')?.addEventListener('click', async () => {
         const btn = document.getElementById('btnCarregarContasPluggy');
         btn.disabled = true;
         btn.textContent = 'Conectando...';
         try {
             const visao = await apiFetch('/openfinance/visao?atualizar=true');
-            const conexoes = visao?.conexoes || [];
-            const contas = visao?.contas || [];
-            const investimentos = visao?.investimentos || [];
-
-            renderizarConexoesPluggy(conexoes);
-            document.getElementById('pluggyTotalContas').textContent = formatCurrency(visao?.totalSaldoContas || 0);
-            document.getElementById('pluggyTotalFaturas').textContent = formatCurrency(visao?.totalFaturaCartoes || 0);
-            document.getElementById('pluggyLimiteDisp').textContent = formatCurrency(visao?.totalLimiteDisponivel || 0);
-            document.getElementById('pluggyTotalInvestido').textContent = formatCurrency(visao?.totalInvestido || 0);
-            document.getElementById('pluggyKpisWrap')?.classList.toggle('hidden', conexoes.length === 0 && contas.length === 0);
-
-            renderizarInvestimentosPluggy(investimentos);
-            renderizarWebhooksPluggy(visao?.ultimosWebhooks || []);
-
-            const select = document.getElementById('selectContaPluggy');
-            select.innerHTML = '';
-            contas.forEach(c => {
-                const opt = document.createElement('option');
-                opt.value = c.id;
-                const prefixoBanco = c.instituicao ? `${c.instituicao} • ` : '';
-                const tipoRotulo = c.tipo === 'CREDIT' ? 'Cartão' : 'Conta';
-                opt.textContent = `${prefixoBanco}${c.nome} (${tipoRotulo}) — ${formatCurrency(c.saldo)}`;
-                select.appendChild(opt);
-            });
-
-            if (contas.length === 0) {
-                document.getElementById('pluggySyncControls')?.classList.add('hidden');
-                showToast('Conexões consultadas, mas nenhuma conta ativa retornou saldos ainda.', 'error');
-            } else {
-                document.getElementById('pluggySyncControls')?.classList.remove('hidden');
-                showToast(`${conexoes.length} conexão(ões) consultada(s) e ${contas.length} conta(s) carregada(s).`);
-            }
+            aplicarVisaoPluggy(visao);
         } catch (err) {
             showToast(err.message, 'error');
         } finally {
             btn.disabled = false;
             btn.textContent = 'Atualizar Dados';
+        }
+    });
+
+    document.getElementById('btnSincronizarBancosPluggy')?.addEventListener('click', async () => {
+        const btn = document.getElementById('btnSincronizarBancosPluggy');
+        btn.disabled = true;
+        btn.textContent = 'Sincronizando bancos...';
+        try {
+            const visao = await apiFetch('/openfinance/sincronizar', { method: 'POST' });
+            aplicarVisaoPluggy(visao);
+            showToast('Solicitação de atualização enviada aos bancos!');
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Sincronizar Bancos';
         }
     });
 
@@ -639,7 +659,7 @@ function renderizarConexoesPluggy(conexoes) {
             : (st === 'UPDATING' ? 'badge-parcela' : 'badge-pendente');
         const detalhe = c.detalheErro
             ? `<small class="text-danger">${escapeHtml(c.detalheErro)}</small>`
-            : `<small class="text-muted">${c.totalContas} conta(s) • ${c.totalInvestimentos} invest.${c.ultimoSync ? ` • Sync ${escapeHtml(isoToBrDate(c.ultimoSync))}` : ''}</small>`;
+            : `<small class="text-muted">${c.totalContas} conta(s) • ${c.totalInvestimentos} invest.${c.ultimoSync ? ` • Sync ${escapeHtml(c.ultimoSync)}` : ''}</small>`;
         return `
             <div class="pluggy-conn-card">
                 <div class="pluggy-conn-head">

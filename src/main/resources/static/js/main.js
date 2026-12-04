@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=5.2';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=5.2';
+} from './state.js?v=5.3';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=5.3';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -40,16 +40,16 @@ import {
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js?v=5.2';
+} from './ui.js?v=5.3';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js?v=5.2';
-import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=5.2';
-import { carregarInvestimentos, inicializarInvestimentos } from './investimentos.js?v=5.2';
+} from './reactbits.js?v=5.3';
+import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=5.3';
+import { carregarInvestimentos, inicializarInvestimentos } from './investimentos.js?v=5.3';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS
@@ -420,9 +420,58 @@ function mostrarTelaApp() {
     document.getElementById('appScreen').classList.remove('hidden');
     navegarPara('dashboard');
     atualizarDadosUsuarioNaTela();
+    carregarStatusMensageria();
+    verificarBannerInstalacaoIphone();
     if (localStorage.getItem(obterChaveOnboarding()) !== '1') {
         abrirGuiaBoasVindas(false);
     }
+}
+
+function verificarBannerInstalacaoIphone() {
+    const banner = document.getElementById('iosInstallBanner');
+    if (!banner) return;
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent || '');
+    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    const jaDispensou = localStorage.getItem('ff_ios_install_dismissed') === '1';
+    if (isIos && !isStandalone && !jaDispensou) {
+        banner.classList.remove('hidden');
+    }
+}
+
+async function carregarStatusMensageria() {
+    const badge = document.getElementById('badgeStatusMensageria');
+    if (!badge || !state.token) return;
+    try {
+        const st = await apiFetch('/mensageria/status');
+        if (!st) return;
+        const btnTestar = document.getElementById('btnTestarTelegram');
+        const btnDesv = document.getElementById('btnDesvincularTelegram');
+        const boxCod = document.getElementById('boxCodigoTelegram');
+        const handleEl = document.getElementById('telegramBotHandle');
+        const codEl = document.getElementById('codigoVinculoTelegram');
+
+        if (!st.telegramHabilitadoServidor) {
+            badge.textContent = 'Pendente no Servidor';
+            badge.className = 'badge badge-parcela';
+        } else if (st.vinculado) {
+            badge.textContent = 'Conectado (Telegram)';
+            badge.className = 'badge badge-paga';
+        } else {
+            badge.textContent = 'Não vinculado';
+            badge.className = 'badge badge-pendente';
+        }
+
+        btnTestar?.classList.toggle('hidden', !st.vinculado);
+        btnDesv?.classList.toggle('hidden', !st.vinculado);
+
+        if (st.codigoVinculacao && !st.vinculado) {
+            if (handleEl) handleEl.textContent = st.botUsername ? `@${st.botUsername.replace(/^@/, '')}` : 'seu bot';
+            if (codEl) codEl.textContent = `/vincular ${st.codigoVinculacao}`;
+            boxCod?.classList.remove('hidden');
+        } else {
+            boxCod?.classList.add('hidden');
+        }
+    } catch (_) {}
 }
 
 function limparSessao() {
@@ -2486,6 +2535,38 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('btnFecharGuiaBoasVindas')?.addEventListener('click', fecharGuiaBoasVindas);
     document.getElementById('btnConcluirGuiaBoasVindas')?.addEventListener('click', fecharGuiaBoasVindas);
     document.getElementById('btnAbrirGuiaRapido')?.addEventListener('click', () => abrirGuiaBoasVindas(true));
+
+    document.getElementById('btnFecharIosInstall')?.addEventListener('click', () => {
+        localStorage.setItem('ff_ios_install_dismissed', '1');
+        document.getElementById('iosInstallBanner')?.classList.add('hidden');
+    });
+
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    document.getElementById('btnGerarCodigoTelegram')?.addEventListener('click', async () => {
+        try {
+            await apiFetch('/mensageria/vincular?notificarVencimentos=true', { method: 'POST' });
+            await carregarStatusMensageria();
+            showToast('Código gerado! Envie no Telegram para vincular seu celular.');
+        } catch (err) { showToast(err.message, 'error'); }
+    });
+
+    document.getElementById('btnTestarTelegram')?.addEventListener('click', async () => {
+        try {
+            const resp = await apiFetch('/mensageria/testar', { method: 'POST' });
+            showToast(resp?.enviado ? 'Mensagem de teste enviada ao seu Telegram!' : 'Não foi possível enviar o teste.', resp?.enviado ? 'success' : 'error');
+        } catch (err) { showToast(err.message, 'error'); }
+    });
+
+    document.getElementById('btnDesvincularTelegram')?.addEventListener('click', async () => {
+        try {
+            await apiFetch('/mensageria/vincular', { method: 'DELETE' });
+            await carregarStatusMensageria();
+            showToast('Vínculo de alertas removido.');
+        } catch (err) { showToast(err.message, 'error'); }
+    });
 
     // Consentimento & Preferências de Cookies
     const cookieBanner = document.getElementById('cookieBanner');

@@ -2,8 +2,11 @@ package com.marcosdev7.investimentos.controller;
 
 import com.marcosdev7.investimentos.domain.PerfilRiscoInvestimento;
 import com.marcosdev7.investimentos.dto.CarteiraInvestimentosResponseDTO;
+import com.marcosdev7.investimentos.dto.ConsultorIaRequestDTO;
+import com.marcosdev7.investimentos.dto.ConsultorIaResponseDTO;
 import com.marcosdev7.investimentos.dto.EstrategiaCarteiraRequestDTO;
 import com.marcosdev7.investimentos.dto.PerfilEstrategiaSugeridaDTO;
+import com.marcosdev7.investimentos.service.ConsultorIaService;
 import com.marcosdev7.investimentos.service.InvestimentosService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -22,6 +25,7 @@ import java.util.List;
 public class InvestimentosController {
 
     private final InvestimentosService investimentosService;
+    private final ConsultorIaService consultorIaService;
 
     @Operation(summary = "Lista os perfis de risco (Conservador, Moderado e Arrojado) com suas estratégias")
     @GetMapping("/perfis")
@@ -48,5 +52,13 @@ public class InvestimentosController {
     public ResponseEntity<CarteiraInvestimentosResponseDTO> aplicarPerfil(
             @PathVariable PerfilRiscoInvestimento perfil) {
         return ResponseEntity.ok(investimentosService.aplicarPerfilRisco(perfil));
+    }
+
+    @Operation(summary = "Gera análise inteligente da carteira e oportunidades de mercado com Gemini IA (PRO)")
+    @PostMapping("/consultor-ia")
+    public ResponseEntity<ConsultorIaResponseDTO> consultarIa(
+            @RequestBody(required = false) @Valid ConsultorIaRequestDTO request) {
+        String pergunta = request != null ? request.pergunta() : null;
+        return ResponseEntity.ok(consultorIaService.analisarCarteira(pergunta));
     }
 }
