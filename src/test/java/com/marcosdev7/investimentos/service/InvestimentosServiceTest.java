@@ -162,12 +162,21 @@ class InvestimentosServiceTest {
         assertThat(conservador.mesesReserva()).isEqualTo(9);
         assertThat(conservador.pctLiquidez()).isEqualTo(60);
         assertThat(conservador.pctTesouro()).isEqualTo(30);
-        assertThat(conservador.perfisDisponiveis()).hasSize(3);
+        assertThat(conservador.perfisDisponiveis()).hasSize(4);
 
         CarteiraInvestimentosResponseDTO arrojado = investimentosService.aplicarPerfilRisco(PerfilRiscoInvestimento.ARROJADO);
         assertThat(arrojado.perfilRisco()).isEqualTo(PerfilRiscoInvestimento.ARROJADO);
         assertThat(arrojado.mesesReserva()).isEqualTo(4);
         assertThat(arrojado.pctAcoes()).isEqualTo(40);
         assertThat(arrojado.pctFiis()).isEqualTo(25);
+
+        CarteiraInvestimentosResponseDTO arca = investimentosService.aplicarPerfilRisco(PerfilRiscoInvestimento.ARCA);
+        assertThat(arca.perfilRisco()).isEqualTo(PerfilRiscoInvestimento.ARCA);
+        assertThat(arca.mesesReserva()).isEqualTo(6);
+        assertThat(arca.pctLiquidez()).isEqualTo(25);
+        assertThat(arca.pctTesouro()).isEqualTo(25);
+        assertThat(arca.pctFiis()).isEqualTo(25);
+        assertThat(arca.pctAcoes()).isEqualTo(25);
+        assertThat(arca.patrimonioLiberdadeFinanceira()).isNotNull();
     }
 }

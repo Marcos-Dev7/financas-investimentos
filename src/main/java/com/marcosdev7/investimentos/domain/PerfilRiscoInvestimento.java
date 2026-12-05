@@ -41,6 +41,18 @@ public enum PerfilRiscoInvestimento {
             40,
             new BigDecimal("0.40"),
             new BigDecimal("5.0")
+    ),
+    ARCA(
+            "Método ARCA (Primo Rico)",
+            "4 pilares equilibrados (25% Caixa CDB, 25% Renda Fixa Tesouro, 25% FIIs, 25% Ações/Exterior) com foco em Liberdade Financeira.",
+            "Metodologia ARCA (25/25/25/25) + Preço Teto Barsi (DY >= 6%) e Margem de Segurança Buffett",
+            6,
+            25,
+            25,
+            25,
+            25,
+            new BigDecimal("0.50"),
+            new BigDecimal("5.0")
     );
 
     private final String titulo;

@@ -5,6 +5,11 @@ import com.marcosdev7.financas.domain.Mes;
 import com.marcosdev7.financas.domain.Saldo;
 import com.marcosdev7.financas.repository.DespesaRepository;
 import com.marcosdev7.financas.repository.SaldoRepository;
+import com.marcosdev7.investimentos.domain.EstrategiaCarteira;
+import com.marcosdev7.investimentos.dto.AtivoMercadoDTO;
+import com.marcosdev7.investimentos.dto.IndicadoresMercadoDTO;
+import com.marcosdev7.investimentos.repository.EstrategiaCarteiraRepository;
+import com.marcosdev7.investimentos.service.MercadoDadosService;
 import com.marcosdev7.mensageria.domain.MensageriaVinculo;
 import com.marcosdev7.mensageria.repository.MensageriaVinculoRepository;
 import com.marcosdev7.planejador.domain.OrcamentoCategoria;
@@ -47,6 +52,10 @@ class MensageriaServiceTest {
     private TelegramCanalMensageria telegramCanal;
     @Mock
     private WhatsAppBridgeCanalMensageria whatsAppBridge;
+    @Mock
+    private MercadoDadosService mercadoDadosService;
+    @Mock
+    private EstrategiaCarteiraRepository estrategiaRepository;
 
     @InjectMocks
     private MensageriaService mensageriaService;
@@ -135,5 +144,54 @@ class MensageriaServiceTest {
 
         mensageriaService.notificarEventoPluggy("Nubank", "item/updated");
         verify(telegramCanal, never()).enviarMensagem(eq("77777"), anyString());
+    }
+
+    @Test
+    @DisplayName("Deve responder /comprar e disparar alerta pró-ativo de compra Barsi/Buffett no Telegram sem duplicar no mesmo dia")
+    void deveAlertarOportunidadesDeCompraNoTelegram() {
+        Usuario pro = new Usuario(10L, "Marcos", "marcos@email.com", "hash");
+        pro.alterarPlano("PRO");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(pro, null, pro.getAuthorities())
+        );
+
+        MensageriaVinculo vinculo = new MensageriaVinculo(pro);
+        vinculo.vincularChat("TELEGRAM", "55555");
+
+        EstrategiaCarteira estrategia = new EstrategiaCarteira(10L);
+        estrategia.aplicarPerfil(null, "BBAS3");
+
+        AtivoMercadoDTO bbas3 = new AtivoMercadoDTO(
+                "BBAS3", "Ações BR", new BigDecimal("24.00"), new BigDecimal("-17.2"),
+                new BigDecimal("8.75"), new BigDecimal("35.00"), new BigDecimal("31.4"),
+                "Bancos (BESST)", "COMPRA FORTE", "Abaixo do Preço Teto Barsi e com desconto 52s",
+                "Div. 12m: R$ 2.10"
+        );
+
+        ReflectionTestUtils.setField(mensageriaService, "mercadoDadosService", mercadoDadosService);
+        ReflectionTestUtils.setField(mensageriaService, "estrategiaRepository", estrategiaRepository);
+
+        when(estrategiaRepository.findByUsuarioId(10L)).thenReturn(Optional.of(estrategia));
+        when(mercadoDadosService.obterIndicadoresBcb()).thenReturn(
+                new IndicadoresMercadoDTO(new BigDecimal("14.25"), new BigDecimal("14.15"), new BigDecimal("0.42"), null)
+        );
+        when(mercadoDadosService.obterRadarMercado(anyList())).thenReturn(java.util.List.of(bbas3));
+        when(vinculoRepository.findByCanalAndChatIdAndAtivoTrue("TELEGRAM", "55555")).thenReturn(Optional.of(vinculo));
+        when(vinculoRepository.findByUsuarioId(10L)).thenReturn(Optional.of(vinculo));
+        when(vinculoRepository.findByAtivoTrueAndNotificarVencimentosTrue()).thenReturn(java.util.List.of(vinculo));
+        when(telegramCanal.isHabilitado()).thenReturn(true);
+        when(telegramCanal.enviarMensagem(eq("55555"), anyString())).thenReturn(true);
+
+        String respCmd = mensageriaService.processarComandoTexto("TELEGRAM", "55555", "/comprar");
+        assertThat(respCmd).contains("COMPRA FORTE").contains("BBAS3").contains("Teto Barsi");
+
+        boolean enviadoAgora = mensageriaService.enviarAlertaOportunidadesUsuarioAtual();
+        assertThat(enviadoAgora).isTrue();
+        verify(telegramCanal, times(1)).enviarMensagem(eq("55555"), contains("BBAS3"));
+
+        // Rotina agendada do pregão envia apenas 1x por dia por ativo
+        mensageriaService.enviarAlertasPregaoOportunidadesCompra();
+        mensageriaService.enviarAlertasPregaoOportunidadesCompra();
+        verify(telegramCanal, times(2)).enviarMensagem(eq("55555"), contains("BBAS3"));
     }
 }

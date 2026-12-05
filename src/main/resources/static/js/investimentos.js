@@ -1,6 +1,6 @@
-import { state } from './state.js?v=5.5';
-import { apiFetch } from './api.js?v=5.5';
-import { escapeHtml, formatarValorInput, formatCurrency, parseValorMonetario, showToast } from './ui.js?v=5.5';
+import { state } from './state.js?v=5.6';
+import { apiFetch } from './api.js?v=5.6';
+import { escapeHtml, formatarValorInput, formatCurrency, parseValorMonetario, showToast } from './ui.js?v=5.6';
 
 let ultimoResumoInvestimentos = null;
 
@@ -81,11 +81,35 @@ export function inicializarInvestimentos() {
         }
     });
 
+    document.getElementById('btnAlertarComprasTelegram')?.addEventListener('click', async () => {
+        const btn = document.getElementById('btnAlertarComprasTelegram');
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Enviando alertas...';
+        }
+        try {
+            const resp = await apiFetch('/investimentos/alertar-telegram', { method: 'POST' });
+            if (resp?.enviado) {
+                showToast('Resumo de oportunidades enviado para o seu Telegram!');
+            } else {
+                showToast('Nenhum alerta enviado. Verifique se o seu Telegram está vinculado na aba Conta.', 'error');
+            }
+        } catch (err) {
+            showToast(err.message, 'error');
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Enviar alertas ao Telegram';
+            }
+        }
+    });
+
     document.getElementById('formConsultorIa')?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const btn = document.getElementById('btnAnalisarCarteiraIa');
         const box = document.getElementById('boxRespostaIa');
         const pergunta = document.getElementById('inputPerguntaIa')?.value.trim() || '';
+        const lente = document.getElementById('selectLenteIa')?.value || 'COMPLETA';
         if (btn) {
             btn.disabled = true;
             btn.textContent = 'Analisando carteira...';
@@ -93,7 +117,7 @@ export function inicializarInvestimentos() {
         try {
             const resp = await apiFetch('/investimentos/consultor-ia', {
                 method: 'POST',
-                body: JSON.stringify({ pergunta: pergunta || null })
+                body: JSON.stringify({ pergunta: pergunta || null, lente })
             });
             if (box && resp) {
                 box.innerHTML = `${escapeHtml(resp.analise || '')}<small class="inv-ia-meta">${escapeHtml(resp.avisoPrivacidade || '')} • Gerado em ${escapeHtml(resp.geradoEm || '')} (${escapeHtml(resp.modelo || '')})</small>`;
@@ -148,6 +172,25 @@ function renderizarCarteiraInvestimentos(d) {
     const cobEl = document.getElementById('invCoberturaFixosTexto');
     if (cobEl) {
         cobEl.textContent = `${Number(d.coberturaDespesasFixasPct || 0).toFixed(1)}% dos gastos fixos`;
+    }
+
+    const libValorEl = document.getElementById('invLiberdadeValor');
+    if (libValorEl) {
+        libValorEl.textContent = formatCurrency(d.patrimonioLiberdadeFinanceira || 0);
+    }
+    const libHintEl = document.getElementById('invLiberdadeHint');
+    if (libHintEl) {
+        const m = d.mesesParaLiberdadeFinanceira;
+        if (m === 0) {
+            libHintEl.textContent = 'Meta atingida pela renda passiva!';
+        } else if (m != null && m > 0) {
+            const anos = Math.floor(m / 12);
+            const rem = m % 12;
+            const tempo = anos > 0 ? `~${anos}a ${rem}m` : `~${rem} meses`;
+            libHintEl.textContent = `Previsão ${tempo} com aporte atual`;
+        } else {
+            libHintEl.textContent = 'Meta 100% dos fixos (regra 6% a.a.)';
+        }
     }
 
     const metodoEl = document.getElementById('invMetodoAtivoTexto');
@@ -253,23 +296,32 @@ function renderizarCarteiraInvestimentos(d) {
     if (tbodyRadar) {
         const radar = d.radarMercado || [];
         tbodyRadar.innerHTML = radar.length === 0
-            ? '<tr><td colspan="6" class="empty-state">Nenhuma cotação obtida no momento. Tente atualizar novamente em instantes.</td></tr>'
+            ? '<tr><td colspan="7" class="empty-state">Nenhuma cotação obtida no momento. Tente atualizar novamente em instantes.</td></tr>'
             : radar.map(r => {
                 const var52 = r.variacao52SemPct != null ? `${Number(r.variacao52SemPct).toFixed(1)}%` : '—';
                 const dyOuTaxa = r.classe === 'Tesouro Direto'
                     ? `${Number(r.dividendYield12m || 0).toFixed(2)}% a.a.`
                     : (Number(r.dividendYield12m || 0) > 0 ? `${Number(r.dividendYield12m).toFixed(2)}%` : '—');
-                const sinalCls = r.sinal?.includes('Desconto') || r.sinal?.includes('atrativa')
+                const tetoBarsiHtml = r.precoTetoBarsi != null
+                    ? `${formatCurrency(r.precoTetoBarsi)}${r.margemBarsiPct != null ? `<br><small class="stat-sub ${Number(r.margemBarsiPct) >= 0 ? 'text-healthy' : ''}">${Number(r.margemBarsiPct) >= 0 ? '+' : ''}${Number(r.margemBarsiPct).toFixed(1)}% margem</small>` : ''}`
+                    : '—';
+                const rec = r.recomendacaoCompra || '';
+                const sinalCls = rec === 'COMPRA FORTE' || rec === 'BOM PARA COMPRAR' || r.sinal?.includes('Desconto') || r.sinal?.includes('atrativa') || r.sinal?.includes('Abaixo do Preço Teto')
                     ? 'badge-paga'
-                    : (r.sinal?.includes('máxima') ? 'badge-parcela' : 'badge-neutral');
+                    : (rec === 'AGUARDAR' || r.sinal?.includes('máxima') || r.sinal?.includes('Acima') ? 'badge-parcela' : 'badge-neutral');
+                const labelPrincipal = rec || r.sinal || 'Em linha';
+                const detalheSinal = rec && r.sinal && rec !== r.sinal
+                    ? `<br><small class="stat-sub">${escapeHtml(r.sinal)}</small>`
+                    : '';
                 return `
                     <tr>
-                        <td data-label="Ativo"><strong>${escapeHtml(r.ticker)}</strong></td>
+                        <td data-label="Ativo"><strong>${escapeHtml(r.ticker)}</strong>${r.setorBarsi ? `<br><small class="stat-sub">${escapeHtml(r.setorBarsi)}</small>` : ''}</td>
                         <td data-label="Classe">${escapeHtml(r.classe)}</td>
                         <td data-label="Preço Unit." class="text-right tabular">${formatCurrency(r.precoAtual || 0)}</td>
+                        <td data-label="Preço Teto (Barsi)" class="text-right tabular">${tetoBarsiHtml}</td>
                         <td data-label="vs Máx. 52s" class="text-right tabular">${var52}</td>
                         <td data-label="DY / Taxa" class="text-right tabular">${dyOuTaxa}</td>
-                        <td data-label="Sinal"><span class="badge ${sinalCls}">${escapeHtml(r.sinal || 'Em linha')}</span></td>
+                        <td data-label="Sinal"><span class="badge ${sinalCls}">${escapeHtml(labelPrincipal)}</span>${detalheSinal}</td>
                     </tr>
                 `;
             }).join('');

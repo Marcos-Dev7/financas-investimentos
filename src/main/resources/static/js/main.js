@@ -13,8 +13,8 @@ import {
     setCookie,
     sincronizarUsuarioEmStorage,
     state
-} from './state.js?v=5.5';
-import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=5.5';
+} from './state.js?v=5.6';
+import { apiFetch, registrarHandlerSessaoExpirada } from './api.js?v=5.6';
 import {
     ICON_SVG,
     abrirModalAcessivel,
@@ -40,16 +40,16 @@ import {
     renderizarBarrasCategorias,
     renderizarStatusPill,
     showToast
-} from './ui.js?v=5.5';
+} from './ui.js?v=5.6';
 import {
     animarValorMoeda,
     dispararClickSpark,
     inicializarDotGrid,
     inicializarEntradaHero,
     inicializarSpotlightCards
-} from './reactbits.js?v=5.5';
-import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=5.5';
-import { carregarInvestimentos, inicializarInvestimentos } from './investimentos.js?v=5.5';
+} from './reactbits.js?v=5.6';
+import { carregarPlanejador, inicializarPlanejador } from './planejador.js?v=5.6';
+import { carregarInvestimentos, inicializarInvestimentos } from './investimentos.js?v=5.6';
 
 /* ==========================================
    NAVEGAÇÃO, SESSÃO E AUTH VIEWS

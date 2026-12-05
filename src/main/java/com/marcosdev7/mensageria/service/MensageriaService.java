@@ -39,6 +39,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -84,6 +85,8 @@ public class MensageriaService {
 
     @Value("${app.whatsapp.webhook-secret:}")
     private String whatsappWebhookSecret;
+
+    private final Map<String, LocalDate> alertasCompraEnviadosPorDia = new ConcurrentHashMap<>();
 
     public MensageriaStatusDTO obterStatus() {
         Usuario usuario = exigirUsuarioAutenticado();
@@ -222,14 +225,17 @@ public class MensageriaService {
                     + "• /pagar 123 — dá baixa na despesa #123\n"
                     + "• /gastei 45,90 Mercado — lança despesa paga hoje\n"
                     + "• /recebi 1500 Freelance — lança receita recebida hoje\n"
-                    + "• /investimentos — Selic/CDI e oportunidades B3 (PRO)";
+                    + "• /oportunidades — sinais de compra Barsi/Buffett/Tesouro (PRO)";
         }
 
         if (upper.equals("/RESUMO") || upper.equals("RESUMO")) {
             return montarResumoMesTexto(usuario);
         }
 
-        if (upper.equals("/INVESTIMENTOS") || upper.equals("INVESTIMENTOS") || upper.equals("/MERCADO")) {
+        if (upper.equals("/INVESTIMENTOS") || upper.equals("INVESTIMENTOS")
+                || upper.equals("/MERCADO") || upper.equals("MERCADO")
+                || upper.equals("/OPORTUNIDADES") || upper.equals("OPORTUNIDADES")
+                || upper.equals("/COMPRAR") || upper.equals("COMPRAR")) {
             return montarResumoMercadoProTexto(usuario);
         }
 
@@ -349,9 +355,9 @@ public class MensageriaService {
             }
 
             if (AuthService.isContaProEfetiva(usuario, pluggyAllowedEmail)) {
-                List<String> opps = listarDestaquesDescontoB3(usuario.getId());
+                List<String> opps = listarOportunidadesCompraPro(usuario.getId(), false);
                 if (!opps.isEmpty()) {
-                    sb.append("Radar B3 (PRO):\n");
+                    sb.append("Radar de Compras (Barsi/Buffett/Tesouro • PRO):\n");
                     opps.forEach(o -> sb.append("• ").append(o).append("\n"));
                 }
             }
@@ -360,6 +366,50 @@ public class MensageriaService {
                 enviarPeloCanal(vinculo.getCanal(), vinculo.getChatId(), "FinancialFamily — Resumo do Dia:\n\n" + sb.toString().trim());
             }
         }
+    }
+
+    @Scheduled(cron = "0 0 11,15 * * MON-FRI", zone = "America/Sao_Paulo")
+    public void enviarAlertasPregaoOportunidadesCompra() {
+        if (!telegramCanal.isHabilitado() && !whatsAppBridge.isHabilitado()) {
+            return;
+        }
+        List<MensageriaVinculo> ativos = vinculoRepository.findByAtivoTrueAndNotificarVencimentosTrue();
+        if (ativos.isEmpty()) return;
+
+        for (MensageriaVinculo vinculo : ativos) {
+            if (vinculo.getChatId() == null || vinculo.getUsuario() == null) continue;
+            Usuario usuario = vinculo.getUsuario();
+            if (!AuthService.isContaProEfetiva(usuario, pluggyAllowedEmail)) continue;
+
+            List<String> novidades = listarOportunidadesCompraPro(usuario.getId(), true);
+            if (!novidades.isEmpty()) {
+                StringBuilder sb = new StringBuilder("Alerta de Compra — FinancialFamily (Barsi + Buffett + ARCA):\n\n");
+                novidades.forEach(o -> sb.append("• ").append(o).append("\n"));
+                sb.append("\nConfira o plano de aporte completo na aba Investimentos.");
+                enviarPeloCanal(vinculo.getCanal(), vinculo.getChatId(), sb.toString().trim());
+            }
+        }
+    }
+
+    public boolean enviarAlertaOportunidadesUsuarioAtual() {
+        Usuario usuario = exigirUsuarioAutenticado();
+        if (!AuthService.isContaProEfetiva(usuario, pluggyAllowedEmail)) {
+            throw new AccessDeniedException("Alertas de compra disponíveis apenas para contas PRO.");
+        }
+        MensageriaVinculo vinculo = vinculoRepository.findByUsuarioId(usuario.getId())
+                .filter(v -> Boolean.TRUE.equals(v.getAtivo()) && v.getChatId() != null)
+                .orElseThrow(() -> new IllegalStateException("Vincule seu Telegram primeiro em Minha Conta > Alertas no Celular."));
+
+        List<String> opps = listarOportunidadesCompraPro(usuario.getId(), false);
+        String msg;
+        if (opps.isEmpty()) {
+            msg = "Radar de Compras (Barsi + Buffett + ARCA): nenhum ativo monitorado atingiu zona de desconto forte no momento.";
+        } else {
+            StringBuilder sb = new StringBuilder("Alerta de Oportunidades para Comprar Hoje:\n\n");
+            opps.forEach(o -> sb.append("• ").append(o).append("\n"));
+            msg = sb.toString().trim();
+        }
+        return enviarPeloCanal(vinculo.getCanal(), vinculo.getChatId(), msg);
     }
 
     public void notificarEventoPluggy(String instituicao, String evento) {
@@ -448,18 +498,18 @@ public class MensageriaService {
             sb.append("• Selic: ").append(ind.selicMetaAnual()).append("% | CDI: ").append(ind.cdiAnual())
                     .append("% | IPCA: ").append(ind.ipcaMensal()).append("%\n");
         }
-        List<String> opps = listarDestaquesDescontoB3(usuario.getId());
+        List<String> opps = listarOportunidadesCompraPro(usuario.getId(), false);
         if (opps.isEmpty()) {
-            sb.append("• Nenhum ativo monitorado com desconto relevante hoje.");
+            sb.append("• Nenhum ativo monitorado atingiu Preço Teto Barsi ou desconto relevante hoje.");
         } else {
             opps.forEach(o -> sb.append("• ").append(o).append("\n"));
         }
         return sb.toString().trim();
     }
 
-    private List<String> listarDestaquesDescontoB3(Long usuarioId) {
+    private List<String> listarOportunidadesCompraPro(Long usuarioId, boolean apenasNovosNoDia) {
         if (mercadoDadosService == null) return List.of();
-        String tickersTexto = "MXRF11,HGLG11,ITUB4,BBAS3,IVVB11";
+        String tickersTexto = "BBAS3,TAEE11,BBSE3,MXRF11,HGLG11,IVVB11";
         if (estrategiaRepository != null) {
             tickersTexto = estrategiaRepository.findByUsuarioId(usuarioId)
                     .map(EstrategiaCarteira::getTickersMonitorados)
@@ -467,13 +517,45 @@ public class MensageriaService {
         }
         List<String> tickers = Arrays.stream(tickersTexto.split(",")).map(String::trim).filter(s -> !s.isBlank()).toList();
         List<AtivoMercadoDTO> radar = Optional.ofNullable(mercadoDadosService.obterRadarMercado(tickers)).orElse(List.of());
+        LocalDate hoje = LocalDate.now(ZONA_BR);
+        if (alertasCompraEnviadosPorDia.size() > 2_000) {
+            alertasCompraEnviadosPorDia.entrySet().removeIf(e -> !hoje.equals(e.getValue()));
+        }
+
         return radar.stream()
-                .filter(a -> ("FIIs".equals(a.classe()) || "Ações / ETFs".equals(a.classe()))
-                        && a.variacao52SemPct() != null && a.variacao52SemPct().compareTo(new BigDecimal("-5.0")) <= 0)
-                .sorted(Comparator.comparing(AtivoMercadoDTO::variacao52SemPct))
-                .limit(3)
-                .map(a -> a.ticker() + ": R$ " + a.precoAtual() + " (" + a.variacao52SemPct() + "% da máx. 52s)")
+                .filter(a -> "COMPRA FORTE".equals(a.recomendacaoCompra())
+                        || "BOM PARA COMPRAR".equals(a.recomendacaoCompra())
+                        || (a.variacao52SemPct() != null && a.variacao52SemPct().compareTo(new BigDecimal("-5.0")) <= 0))
+                .sorted(Comparator.comparingInt(com.marcosdev7.investimentos.service.InvestimentosService::pontuarAtratividadeCompra).reversed())
+                .filter(a -> {
+                    if (!apenasNovosNoDia) return true;
+                    String chave = usuarioId + ":" + a.ticker();
+                    LocalDate ultimo = alertasCompraEnviadosPorDia.get(chave);
+                    if (hoje.equals(ultimo)) {
+                        return false;
+                    }
+                    alertasCompraEnviadosPorDia.put(chave, hoje);
+                    return true;
+                })
+                .limit(4)
+                .map(this::formatarLinhaOportunidadeCompra)
                 .toList();
+    }
+
+    private String formatarLinhaOportunidadeCompra(AtivoMercadoDTO a) {
+        String selo = a.recomendacaoCompra() != null ? a.recomendacaoCompra() : "OPORTUNIDADE";
+        if ("Tesouro Direto".equals(a.classe())) {
+            return "[" + selo + "] " + a.ticker() + ": " + a.dividendYield12m() + "% a.a. (juro real atrativo)";
+        }
+        StringBuilder sb = new StringBuilder("[").append(selo).append("] ").append(a.ticker())
+                .append(": R$ ").append(formatBr(a.precoAtual()));
+        if (a.precoTetoBarsi() != null && a.margemBarsiPct() != null && a.margemBarsiPct().compareTo(BigDecimal.ZERO) >= 0) {
+            sb.append(" • abaixo do Teto Barsi R$ ").append(formatBr(a.precoTetoBarsi()))
+                    .append(" (+").append(a.margemBarsiPct()).append("%)");
+        } else if (a.variacao52SemPct() != null && a.variacao52SemPct().compareTo(BigDecimal.ZERO) < 0) {
+            sb.append(" (").append(a.variacao52SemPct()).append("% da máx. 52s)");
+        }
+        return sb.toString();
     }
 
     private boolean enviarPeloCanal(String canal, String chatId, String texto) {

@@ -2275,6 +2275,10 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+.pluggy-kpis-grid--6 {
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+}
+
 .stat-sub {
     display: block;
     font-size: 0.72rem;
@@ -2284,7 +2288,7 @@
 
 .inv-profiles-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: var(--space-3);
     margin-bottom: var(--space-4);
 }
@@ -2390,6 +2394,14 @@
 .inv-ia-form .form-group {
     flex: 1 1 280px;
     margin-bottom: 0;
+}
+
+.inv-ia-form .inv-ia-select {
+    flex: 0 1 260px;
+}
+
+.inv-ia-form .inv-ia-select select {
+    min-height: var(--touch-target-min);
 }
 
 .inv-ia-form .btn {
@@ -2629,6 +2641,7 @@
 
     .pluggy-kpis-grid,
     .pluggy-kpis-grid--5,
+    .pluggy-kpis-grid--6,
     .inv-strategy-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }

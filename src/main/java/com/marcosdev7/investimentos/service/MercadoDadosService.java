@@ -29,9 +29,39 @@ import java.util.regex.Pattern;
 public class MercadoDadosService {
 
     private static final Pattern TICKER_PATTERN = Pattern.compile("^[A-Z]{4}[0-9]{1,2}$");
+    private static final BigDecimal BARSI_DY_MINIMO = new BigDecimal("0.06");
+    private static final BigDecimal CEM = new BigDecimal("100");
     private static final long CACHE_TTL_SEGUNDOS = 1_800L; // 30 minutos
     private static final Set<String> ETFS_CONHECIDOS = Set.of(
             "BOVA11", "IVVB11", "SMAL11", "HASH11", "DIVO11", "XINA11", "SPXI11", "NASD11", "WRLD11"
+    );
+    private static final Map<String, String> SETORES_BESST = Map.ofEntries(
+            Map.entry("BBAS3", "BESST • Bancos"),
+            Map.entry("ITUB4", "BESST • Bancos"),
+            Map.entry("ITUB3", "BESST • Bancos"),
+            Map.entry("SANB11", "BESST • Bancos"),
+            Map.entry("BBDC4", "BESST • Bancos"),
+            Map.entry("BPAC11", "BESST • Bancos"),
+            Map.entry("ABCB4", "BESST • Bancos"),
+            Map.entry("BRSR6", "BESST • Bancos"),
+            Map.entry("TAEE11", "BESST • Energia"),
+            Map.entry("TRPL4", "BESST • Energia"),
+            Map.entry("ISAE4", "BESST • Energia"),
+            Map.entry("EGIE3", "BESST • Energia"),
+            Map.entry("CPLE6", "BESST • Energia"),
+            Map.entry("CMIG4", "BESST • Energia"),
+            Map.entry("ELET3", "BESST • Energia"),
+            Map.entry("EQTL3", "BESST • Energia"),
+            Map.entry("SAPR11", "BESST • Saneamento"),
+            Map.entry("SAPR4", "BESST • Saneamento"),
+            Map.entry("CSMG3", "BESST • Saneamento"),
+            Map.entry("SBSP3", "BESST • Saneamento"),
+            Map.entry("BBSE3", "BESST • Seguros"),
+            Map.entry("CXSE3", "BESST • Seguros"),
+            Map.entry("PSSA3", "BESST • Seguros"),
+            Map.entry("IRBR3", "BESST • Seguros"),
+            Map.entry("VIVT3", "BESST • Telecom"),
+            Map.entry("TIMS3", "BESST • Telecom")
     );
     private static final DateTimeFormatter HORA_FMT = DateTimeFormatter.ofPattern("dd/MM HH:mm")
             .withZone(ZoneId.of("America/Sao_Paulo"));
@@ -137,23 +167,62 @@ public class MercadoDadosService {
 
             BigDecimal div12m = somarDividendos12m(root.path("events").path("dividends"));
             BigDecimal dy = div12m.compareTo(BigDecimal.ZERO) > 0
-                    ? div12m.multiply(new BigDecimal("100")).divide(preco, 2, RoundingMode.HALF_UP)
+                    ? div12m.multiply(CEM).divide(preco, 2, RoundingMode.HALF_UP)
                     : BigDecimal.ZERO;
 
+            BigDecimal precoTetoBarsi = div12m.compareTo(BigDecimal.ZERO) > 0
+                    ? div12m.divide(BARSI_DY_MINIMO, 2, RoundingMode.HALF_UP)
+                    : null;
+            BigDecimal margemBarsiPct = (precoTetoBarsi != null && precoTetoBarsi.compareTo(BigDecimal.ZERO) > 0)
+                    ? precoTetoBarsi.subtract(preco).multiply(CEM).divide(precoTetoBarsi, 1, RoundingMode.HALF_UP)
+                    : null;
+
             String classe = classificarTickerB3(tickerLimpo);
+            String setorBarsi = resolverSetorBarsi(tickerLimpo, classe);
+            boolean ehEtf = ETFS_CONHECIDOS.contains(tickerLimpo);
+            boolean abaixoTetoBarsi = margemBarsiPct != null && margemBarsiPct.compareTo(BigDecimal.ZERO) >= 0;
+            boolean descontoBuffett = variacao52Pct.compareTo(new BigDecimal("-8.0")) <= 0;
+
+            String recomendacaoCompra;
             String sinal;
-            if (variacao52Pct.compareTo(new BigDecimal("-10.0")) <= 0) {
-                sinal = "Desconto vs máxima 52s";
-            } else if (variacao52Pct.compareTo(new BigDecimal("-2.0")) >= 0) {
+            if ((abaixoTetoBarsi && descontoBuffett)
+                    || (ehEtf && variacao52Pct.compareTo(new BigDecimal("-10.0")) <= 0)) {
+                recomendacaoCompra = "COMPRA FORTE";
+                sinal = abaixoTetoBarsi ? "Abaixo do Teto + Desconto" : "Desconto vs máxima 52s";
+            } else if (abaixoTetoBarsi
+                    || variacao52Pct.compareTo(new BigDecimal("-10.0")) <= 0
+                    || (ehEtf && variacao52Pct.compareTo(new BigDecimal("-6.0")) <= 0)) {
+                recomendacaoCompra = "BOM PARA COMPRAR";
+                sinal = abaixoTetoBarsi ? "Abaixo do Preço Teto" : "Desconto vs máxima 52s";
+            } else if (variacao52Pct.compareTo(new BigDecimal("-2.0")) >= 0
+                    && (margemBarsiPct == null || margemBarsiPct.compareTo(new BigDecimal("-10.0")) < 0)) {
+                recomendacaoCompra = "AGUARDAR";
                 sinal = "Perto da máxima 52s";
             } else {
+                recomendacaoCompra = "NEUTRO";
                 sinal = "Preço em linha";
             }
 
-            String obs = dy.compareTo(BigDecimal.ZERO) > 0
-                    ? "DY 12m aprox. " + dy + "% • Yahoo B3"
-                    : "Cotação B3 (1 ano)";
-            AtivoMercadoDTO dto = new AtivoMercadoDTO(tickerLimpo, classe, preco, variacao52Pct, dy, sinal, obs);
+            StringBuilder obsSb = new StringBuilder(setorBarsi);
+            if (dy.compareTo(BigDecimal.ZERO) > 0) {
+                obsSb.append(" • DY 12m ").append(dy).append("%");
+            }
+            if (precoTetoBarsi != null) {
+                obsSb.append(" • Teto Barsi R$ ").append(precoTetoBarsi);
+            }
+            AtivoMercadoDTO dto = new AtivoMercadoDTO(
+                    tickerLimpo,
+                    classe,
+                    preco,
+                    variacao52SemPctSeguro(variacao52Pct),
+                    dy,
+                    precoTetoBarsi,
+                    margemBarsiPct,
+                    setorBarsi,
+                    recomendacaoCompra,
+                    sinal,
+                    obsSb.toString()
+            );
             cacheAtivosB3.put(tickerLimpo, new CacheEntry<>(dto, Instant.now().plusSeconds(CACHE_TTL_SEGUNDOS)));
             return dto;
         } catch (Exception e) {
@@ -190,15 +259,23 @@ public class MercadoDadosService {
                     if (destaques.size() >= 4) {
                         continue;
                     }
+                    BigDecimal taxaScaled = taxa.setScale(2, RoundingMode.HALF_UP);
                     String sinal = taxa.compareTo(new BigDecimal("6.0")) >= 0 ? "Taxa atrativa" : "Taxa de mercado";
+                    String rec = taxa.compareTo(new BigDecimal("6.5")) >= 0
+                            ? "COMPRA FORTE"
+                            : (taxa.compareTo(new BigDecimal("6.0")) >= 0 ? "BOM PARA COMPRAR" : "NEUTRO");
                     destaques.add(new AtivoMercadoDTO(
                             nome,
                             "Tesouro Direto",
                             preco.setScale(2, RoundingMode.HALF_UP),
                             BigDecimal.ZERO,
-                            taxa.setScale(2, RoundingMode.HALF_UP),
+                            taxaScaled,
+                            null,
+                            null,
+                            "Renda Fixa Soberana",
+                            rec,
                             sinal,
-                            "Taxa atual: " + taxa.setScale(2, RoundingMode.HALF_UP) + "% a.a."
+                            "Taxa atual: " + taxaScaled + "% a.a."
                     ));
                 }
             }
@@ -233,6 +310,26 @@ public class MercadoDadosService {
             return "FIIs";
         }
         return "Ações / ETFs";
+    }
+
+    public static String resolverSetorBarsi(String ticker, String classe) {
+        if (ticker != null && SETORES_BESST.containsKey(ticker)) {
+            return SETORES_BESST.get(ticker);
+        }
+        if (ticker != null && ETFS_CONHECIDOS.contains(ticker)) {
+            return "ARCA • ETF Global";
+        }
+        if ("FIIs".equals(classe)) {
+            return "Real Estate • FII";
+        }
+        if ("Tesouro Direto".equals(classe)) {
+            return "Renda Fixa Soberana";
+        }
+        return "Ação B3";
+    }
+
+    private BigDecimal variacao52SemPctSeguro(BigDecimal variacao52Pct) {
+        return variacao52Pct != null ? variacao52Pct : BigDecimal.ZERO;
     }
 
     protected String executarGetTexto(String url) {

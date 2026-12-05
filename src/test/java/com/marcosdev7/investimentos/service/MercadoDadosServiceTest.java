@@ -23,6 +23,11 @@ class MercadoDadosServiceTest {
                            {"chart":{"result":[{"meta":{"regularMarketPrice":9.00,"fiftyTwoWeekHigh":10.50},"events":{"dividends":{"1":{"amount":0.09},"2":{"amount":0.09}}}}]}}
                            """;
                 }
+                if (url.contains("BBAS3.SA")) {
+                    return """
+                           {"chart":{"result":[{"meta":{"regularMarketPrice":24.00,"fiftyTwoWeekHigh":29.00},"events":{"dividends":{"1":{"amount":1.00},"2":{"amount":1.10}}}}]}}
+                           """;
+                }
                 return null;
             }
         };
@@ -39,5 +44,16 @@ class MercadoDadosServiceTest {
         assertThat(fii.variacao52SemPct()).isEqualByComparingTo("-14.3");
         assertThat(fii.dividendYield12m()).isEqualByComparingTo("2.00");
         assertThat(fii.sinal()).contains("Desconto");
+        assertThat(fii.precoTetoBarsi()).isEqualByComparingTo("3.00");
+        assertThat(fii.setorBarsi()).contains("FII");
+        assertThat(fii.recomendacaoCompra()).isEqualTo("BOM PARA COMPRAR");
+
+        AtivoMercadoDTO bbas3 = service.consultarAtivoB3("BBAS3");
+        assertThat(bbas3).isNotNull();
+        assertThat(bbas3.classe()).isEqualTo("Ações / ETFs");
+        assertThat(bbas3.setorBarsi()).isEqualTo("BESST • Bancos");
+        assertThat(bbas3.precoTetoBarsi()).isEqualByComparingTo("35.00");
+        assertThat(bbas3.margemBarsiPct()).isPositive();
+        assertThat(bbas3.recomendacaoCompra()).isEqualTo("COMPRA FORTE");
     }
 }

@@ -148,6 +148,15 @@ public class InvestimentosService {
                 ? rendaPassivaMensal.multiply(CEM).divide(gastoFixoMensal, 1, RoundingMode.HALF_UP).min(CEM)
                 : BigDecimal.ZERO;
 
+        double taxaMensalLiberdade = resolverTaxaMensalLiberdadeFinanceira(indicadores);
+        BigDecimal patrimonioLiberdade = gastoFixoMensal.compareTo(BigDecimal.ZERO) > 0
+                ? BigDecimal.valueOf(gastoFixoMensal.doubleValue() / taxaMensalLiberdade).setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO;
+        Integer mesesParaLiberdade = gastoFixoMensal.compareTo(BigDecimal.ZERO) > 0
+                ? calcularMesesParaAlvo(saldoTotalCarteira.doubleValue(), patrimonioLiberdade.doubleValue(),
+                        aporteConsiderado.doubleValue(), taxaMensalLiberdade)
+                : null;
+
         return new CarteiraInvestimentosResponseDTO(
                 perfilAtivo,
                 perfilAtivo.getMetodoEstrategia(),
@@ -168,6 +177,8 @@ public class InvestimentosService {
                 rendaPassivaMensal,
                 rendaPassivaAnual,
                 coberturaFixosPct,
+                patrimonioLiberdade,
+                mesesParaLiberdade,
                 indicadores,
                 classes,
                 radarMercado,
@@ -337,7 +348,9 @@ public class InvestimentosService {
         String classeMercado = "FIIS".equals(classe.chave()) ? "FIIs" : "Ações / ETFs";
         AtivoMercadoDTO escolhido = radar.stream()
                 .filter(a -> classeMercado.equals(a.classe()) && a.precoAtual() != null && a.precoAtual().compareTo(BigDecimal.ZERO) > 0)
-                .min(Comparator.comparing(a -> a.variacao52SemPct() != null ? a.variacao52SemPct() : BigDecimal.ZERO))
+                .max(Comparator.comparingInt(InvestimentosService::pontuarAtratividadeCompra)
+                        .thenComparing(a -> a.margemBarsiPct() != null ? a.margemBarsiPct() : BigDecimal.valueOf(-999))
+                        .thenComparing(a -> a.variacao52SemPct() != null ? a.variacao52SemPct().negate() : BigDecimal.ZERO))
                 .orElse(null);
 
         if (escolhido == null) {
@@ -352,8 +365,13 @@ public class InvestimentosService {
         }
 
         int cotas = valor.divide(escolhido.precoAtual(), 0, RoundingMode.FLOOR).intValue();
-        String motivo = escolhido.sinal() + " (" + escolhido.variacao52SemPct() + "% da máx. 52s) • classe "
-                + classe.pctAtual() + "% vs " + classe.pctAlvo() + "% alvo";
+        String barsiTxt = escolhido.precoTetoBarsi() != null
+                ? " • Teto Barsi R$ " + formatBr(escolhido.precoTetoBarsi())
+                        + (escolhido.margemBarsiPct() != null && escolhido.margemBarsiPct().compareTo(BigDecimal.ZERO) >= 0
+                                ? " (+" + escolhido.margemBarsiPct() + "% margem)" : "")
+                : "";
+        String motivo = escolhido.sinal() + " (" + escolhido.variacao52SemPct() + "% da máx. 52s)"
+                + barsiTxt + " • classe " + classe.pctAtual() + "% vs " + classe.pctAlvo() + "% alvo";
         return new SugestaoAporteDTO(
                 classe.nome(),
                 escolhido.ticker() + " (R$ " + escolhido.precoAtual() + ")",
@@ -400,9 +418,17 @@ public class InvestimentosService {
         }
 
         radar.stream()
-                .filter(a -> a.variacao52SemPct() != null && a.variacao52SemPct().compareTo(new BigDecimal("-10.0")) <= 0)
-                .limit(2)
-                .forEach(a -> alertas.add(a.ticker() + " negocia " + a.variacao52SemPct().abs() + "% abaixo da máxima de 52 semanas (R$ " + a.precoAtual() + ")."));
+                .filter(a -> "COMPRA FORTE".equals(a.recomendacaoCompra()) || "BOM PARA COMPRAR".equals(a.recomendacaoCompra()))
+                .limit(3)
+                .forEach(a -> {
+                    if (a.precoTetoBarsi() != null && a.margemBarsiPct() != null && a.margemBarsiPct().compareTo(BigDecimal.ZERO) >= 0) {
+                        alertas.add("Barsi (Preço Teto): " + a.ticker() + " a R$ " + formatBr(a.precoAtual())
+                                + " está " + a.margemBarsiPct() + "% abaixo do teto de R$ " + formatBr(a.precoTetoBarsi()) + " (DY >= 6%).");
+                    } else if (a.variacao52SemPct() != null && a.variacao52SemPct().compareTo(new BigDecimal("-8.0")) <= 0) {
+                        alertas.add("Buffett (Margem 52s): " + a.ticker() + " negocia " + a.variacao52SemPct().abs()
+                                + "% abaixo da máxima de 52 semanas (R$ " + formatBr(a.precoAtual()) + ").");
+                    }
+                });
 
         return alertas;
     }
@@ -438,7 +464,28 @@ public class InvestimentosService {
             ));
         }
 
-        // Card 2: Melhor oportunidade em FIIs / Ações com desconto vs máx 52s
+        // Card 2: Luiz Barsi — Preço Teto (DY >= 6%) & Setores Perenes BESST
+        List<AtivoMercadoDTO> abaixoTetoBarsi = radar.stream()
+                .filter(a -> ("FIIs".equals(a.classe()) || "Ações / ETFs".equals(a.classe()))
+                        && a.margemBarsiPct() != null && a.margemBarsiPct().compareTo(BigDecimal.ZERO) >= 0)
+                .sorted(Comparator.comparing(AtivoMercadoDTO::margemBarsiPct).reversed())
+                .limit(2)
+                .toList();
+
+        if (!abaixoTetoBarsi.isEmpty()) {
+            String nomesBarsi = abaixoTetoBarsi.stream()
+                    .map(a -> a.ticker() + " (R$ " + formatBr(a.precoAtual()) + " vs Teto R$ " + formatBr(a.precoTetoBarsi()) + ", +" + a.margemBarsiPct() + "%)")
+                    .collect(java.util.stream.Collectors.joining(" e "));
+            lista.add(new OportunidadeMercadoDTO(
+                    "Método Luiz Barsi • Preço Teto",
+                    "OPORTUNIDADE",
+                    "Abaixo do Preço Teto (DY >= 6% a.a.)",
+                    "Técnica: Carteira Previdenciária & BESST",
+                    nomesBarsi + " negociam com yield acima de 6% sobre a cotação atual — zona de acumulação para gerar renda vitalícia."
+            ));
+        }
+
+        // Card 3: Warren Buffett — Margem de Segurança (Desconto vs Máxima 52s + Buy & Hold)
         ClasseAlocacaoDTO classeVariavelAtrasada = classes.stream()
                 .filter(c -> ("FIIS".equals(c.chave()) || "ACOES".equals(c.chave())) && c.pctAlvo() > 0)
                 .min(Comparator.comparing(ClasseAlocacaoDTO::desvioPct))
@@ -451,17 +498,19 @@ public class InvestimentosService {
                 .limit(2)
                 .toList();
 
-        if (!descontados.isEmpty() && classeVariavelAtrasada != null && classeVariavelAtrasada.desvioPct().compareTo(BigDecimal.ZERO) < 0) {
+        if (!descontados.isEmpty()) {
             String nomes = descontados.stream()
-                    .map(a -> a.ticker() + " (" + a.variacao52SemPct() + "% • R$ " + a.precoAtual() + ")")
+                    .map(a -> a.ticker() + " (" + a.variacao52SemPct() + "% • R$ " + formatBr(a.precoAtual()) + ")")
                     .collect(java.util.stream.Collectors.joining(" e "));
+            String focoClasse = (classeVariavelAtrasada != null && classeVariavelAtrasada.desvioPct().compareTo(BigDecimal.ZERO) < 0)
+                    ? classeVariavelAtrasada.nome() + " está " + classeVariavelAtrasada.desvioPct().abs() + " p.p. abaixo da meta. "
+                    : "";
             lista.add(new OportunidadeMercadoDTO(
-                    "Oportunidade B3",
+                    "Warren Buffett • Value",
                     "OPORTUNIDADE",
-                    "Comprar com Desconto em " + classeVariavelAtrasada.nome(),
-                    "Técnica: Aportes Constantes (Sem Vender)",
-                    classeVariavelAtrasada.nome() + " está " + classeVariavelAtrasada.desvioPct().abs() + " p.p. abaixo da meta. "
-                            + nomes + " negociam abaixo da máxima de 52s, reduzindo seu preço médio."
+                    "Margem de Segurança na B3",
+                    "Técnica: Comprar Valor com Desconto (Sem Vender)",
+                    focoClasse + nomes + " negociam com desconto relevante sobre a máxima de 52 semanas, melhorando seu preço médio no longo prazo."
             ));
         } else {
             ClasseAlocacaoDTO maisAtrasada = classes.stream()
@@ -470,7 +519,7 @@ public class InvestimentosService {
                     .orElse(null);
             if (maisAtrasada != null) {
                 lista.add(new OportunidadeMercadoDTO(
-                        "Reequilíbrio",
+                        "Reequilíbrio • Bandas",
                         "BALANCEAR",
                         "Reforçar " + maisAtrasada.nome(),
                         "Técnica: Bandas de Rebalanceamento (±" + perfil.getBandaToleranciaPp() + " p.p.)",
@@ -480,7 +529,7 @@ public class InvestimentosService {
             }
         }
 
-        // Card 3: Tesouro Direto / Macro
+        // Card 4: Primo Rico (ARCA) & Cenário Macro Tesouro Direto
         AtivoMercadoDTO melhorTesouro = radar.stream()
                 .filter(a -> "Tesouro Direto".equals(a.classe()))
                 .max(Comparator.comparing(a -> a.dividendYield12m() != null ? a.dividendYield12m() : BigDecimal.ZERO))
@@ -490,11 +539,11 @@ public class InvestimentosService {
                 ? "Hoje com taxa de " + melhorTesouro.dividendYield12m() + "% a.a."
                 : "Proteção real contra inflação e juros altos.";
         lista.add(new OportunidadeMercadoDTO(
-                "Cenário Macro • BCB",
+                "Primo Rico • ARCA & Macro",
                 "MACRO",
                 tesouroTitulo,
-                "Técnica: Travamento de Juro Real",
-                tesouroDetalhe + " Alinhado ao seu perfil " + perfil.getTitulo() + " para ancorar a carteira no longo prazo."
+                "Técnica: 4 Pilares ARCA + Travamento de Juro Real",
+                tesouroDetalhe + " Combine Renda Fixa soberana com FIIs, ações perenes e ETFs globais (ex.: IVVB11) rumo à Liberdade Financeira."
         ));
 
         return lista;
@@ -554,7 +603,38 @@ public class InvestimentosService {
         return BigDecimal.valueOf(Math.max(0.0, mensal)).setScale(2, RoundingMode.HALF_UP);
     }
 
+    public static int pontuarAtratividadeCompra(AtivoMercadoDTO a) {
+        if (a == null) return 0;
+        int score = 0;
+        if ("COMPRA FORTE".equals(a.recomendacaoCompra())) score += 4;
+        else if ("BOM PARA COMPRAR".equals(a.recomendacaoCompra())) score += 2;
+        if (a.margemBarsiPct() != null && a.margemBarsiPct().compareTo(BigDecimal.ZERO) >= 0) score += 2;
+        if (a.setorBarsi() != null && a.setorBarsi().startsWith("BESST")) score += 1;
+        return score;
+    }
+
+    private double resolverTaxaMensalLiberdadeFinanceira(IndicadoresMercadoDTO indicadores) {
+        double cdiAnual = (indicadores != null && indicadores.cdiAnual() != null && indicadores.cdiAnual().compareTo(BigDecimal.ZERO) > 0)
+                ? indicadores.cdiAnual().doubleValue()
+                : 11.25;
+        double taxaAnualConservadora = Math.max(7.5, Math.min(11.0, cdiAnual * 0.72));
+        return Math.pow(1.0 + taxaAnualConservadora / 100.0, 1.0 / 12.0) - 1.0;
+    }
+
+    private int calcularMesesParaAlvo(double atual, double alvo, double aporteMensal, double taxaMensal) {
+        if (atual >= alvo) return 0;
+        if (aporteMensal <= 0 && taxaMensal <= 0) return 600;
+        double saldo = atual;
+        int meses = 0;
+        while (saldo < alvo && meses < 600) {
+            saldo = saldo * (1.0 + taxaMensal) + aporteMensal;
+            meses++;
+        }
+        return meses;
+    }
+
     private String formatBr(BigDecimal valor) {
+        if (valor == null) return "0,00";
         return String.format(Locale.ROOT, "%.2f", valor).replace(".", ",");
     }
 

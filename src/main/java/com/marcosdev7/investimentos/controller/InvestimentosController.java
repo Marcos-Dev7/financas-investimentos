@@ -8,15 +8,18 @@ import com.marcosdev7.investimentos.dto.EstrategiaCarteiraRequestDTO;
 import com.marcosdev7.investimentos.dto.PerfilEstrategiaSugeridaDTO;
 import com.marcosdev7.investimentos.service.ConsultorIaService;
 import com.marcosdev7.investimentos.service.InvestimentosService;
+import com.marcosdev7.mensageria.service.MensageriaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequiredArgsConstructor
@@ -27,7 +30,10 @@ public class InvestimentosController {
     private final InvestimentosService investimentosService;
     private final ConsultorIaService consultorIaService;
 
-    @Operation(summary = "Lista os perfis de risco (Conservador, Moderado e Arrojado) com suas estratégias")
+    @Autowired(required = false)
+    private MensageriaService mensageriaService;
+
+    @Operation(summary = "Lista os perfis de risco (Conservador, Moderado, Arrojado e Método ARCA) com suas estratégias")
     @GetMapping("/perfis")
     public ResponseEntity<List<PerfilEstrategiaSugeridaDTO>> listarPerfis() {
         return ResponseEntity.ok(investimentosService.listarPerfisDisponiveis());
@@ -54,11 +60,22 @@ public class InvestimentosController {
         return ResponseEntity.ok(investimentosService.aplicarPerfilRisco(perfil));
     }
 
-    @Operation(summary = "Gera análise inteligente da carteira e oportunidades de mercado com Gemini IA (PRO)")
+    @Operation(summary = "Gera análise inteligente da carteira (Barsi, Buffett e ARCA) com Gemini IA (PRO)")
     @PostMapping("/consultor-ia")
     public ResponseEntity<ConsultorIaResponseDTO> consultarIa(
             @RequestBody(required = false) @Valid ConsultorIaRequestDTO request) {
         String pergunta = request != null ? request.pergunta() : null;
-        return ResponseEntity.ok(consultorIaService.analisarCarteira(pergunta));
+        String lente = request != null ? request.lente() : "COMPLETA";
+        return ResponseEntity.ok(consultorIaService.analisarCarteira(pergunta, lente));
+    }
+
+    @Operation(summary = "Envia agora para o Telegram vinculado os alertas de compra (Preço Teto Barsi / Desconto Buffett / Tesouro)")
+    @PostMapping("/alertar-telegram")
+    public ResponseEntity<Map<String, Object>> enviarAlertasTelegramAgora() {
+        if (mensageriaService == null) {
+            return ResponseEntity.ok(Map.of("enviado", false));
+        }
+        boolean enviado = mensageriaService.enviarAlertaOportunidadesUsuarioAtual();
+        return ResponseEntity.ok(Map.of("enviado", enviado));
     }
 }

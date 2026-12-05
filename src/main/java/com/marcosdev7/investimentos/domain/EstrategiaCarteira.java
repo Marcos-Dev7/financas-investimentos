@@ -39,7 +39,7 @@ public class EstrategiaCarteira {
     private Integer pctAcoes = 15;
 
     @Column(name = "tickers_monitorados", nullable = false, length = 300)
-    private String tickersMonitorados = "MXRF11,HGLG11,ITUB4,BBAS3,IVVB11";
+    private String tickersMonitorados = "BBAS3,TAEE11,BBSE3,MXRF11,HGLG11,IVVB11";
 
     @Column(name = "atualizado_em", nullable = false)
     private LocalDateTime atualizadoEm = LocalDateTime.now();

@@ -13,10 +13,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=5.5">
-    <link rel="stylesheet" href="/css/layout.css?v=5.5">
-    <link rel="stylesheet" href="/css/components.css?v=5.5">
-    <link rel="stylesheet" href="/css/reactbits.css?v=5.5">
+    <link rel="stylesheet" href="/css/tokens.css?v=5.6">
+    <link rel="stylesheet" href="/css/layout.css?v=5.6">
+    <link rel="stylesheet" href="/css/components.css?v=5.6">
+    <link rel="stylesheet" href="/css/reactbits.css?v=5.6">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -1418,7 +1418,7 @@
                         <button type="button" class="btn btn-primary btn-sm" id="btnAtualizarInvestimentos">Atualizar Mercado &amp; Carteira</button>
                     </div>
 
-                    <div class="pluggy-kpis-grid pluggy-kpis-grid--5">
+                    <div class="pluggy-kpis-grid pluggy-kpis-grid--6">
                         <div class="stat-card">
                             <span class="stat-label">Selic Meta</span>
                             <strong class="stat-value tabular" id="invSelicValor">--</strong>
@@ -1440,6 +1440,11 @@
                             <strong class="stat-value tabular text-healthy" id="invRendaPassivaValor">R$ 0,00/mês</strong>
                             <small class="stat-sub" id="invCoberturaFixosTexto">0% dos gastos fixos</small>
                         </div>
+                        <div class="stat-card">
+                            <span class="stat-label">Liberdade Financ.</span>
+                            <strong class="stat-value tabular text-healthy" id="invLiberdadeValor">R$ 0,00</strong>
+                            <small class="stat-sub" id="invLiberdadeHint">Meta 100% dos fixos (regra 6% a.a.)</small>
+                        </div>
                     </div>
                 </div>
 
@@ -1460,8 +1465,9 @@
                     <div class="panel-header">
                         <div>
                             <h3>Onde Comprar e Oportunidades do Mercado</h3>
-                            <p class="panel-subtitle">Diagnóstico prático alinhado ao seu perfil de risco (sem girar patrimônio para evitar IR)</p>
+                            <p class="panel-subtitle">Diagnóstico prático alinhado a Luiz Barsi, Warren Buffett e Primo Rico (sem girar patrimônio para evitar IR)</p>
                         </div>
+                        <button type="button" class="btn btn-secondary btn-sm" id="btnAlertarComprasTelegram">Enviar alertas ao Telegram</button>
                     </div>
                     <div id="listaOportunidadesMercado" class="inv-opportunities-grid"></div>
                 </div>
@@ -1473,13 +1479,22 @@
                                 <h3>Consultor IA da Carteira</h3>
                                 <span class="badge-pro">PRO</span>
                             </div>
-                            <p class="panel-subtitle">Análise inteligente com Gemini cruzando sua carteira e o mercado (somente números anonimizados)</p>
+                            <p class="panel-subtitle">Análise inteligente com Gemini cruzando sua carteira com Barsi (Preço Teto), Buffett (Margem) e ARCA</p>
                         </div>
                     </div>
                     <form id="formConsultorIa" class="inv-ia-form">
+                        <div class="form-group inv-ia-select">
+                            <label for="selectLenteIa" class="sr-only">Metodologia da análise IA</label>
+                            <select id="selectLenteIa" aria-label="Metodologia da análise IA">
+                                <option value="COMPLETA">Visão Completa (Barsi + Buffett + ARCA)</option>
+                                <option value="BARSI">Lente Luiz Barsi (Preço Teto &amp; BESST)</option>
+                                <option value="BUFFETT">Lente Warren Buffett (Margem &amp; Hold)</option>
+                                <option value="ARCA">Lente Primo Rico (ARCA &amp; Liberdade)</option>
+                            </select>
+                        </div>
                         <div class="form-group">
                             <label for="inputPerguntaIa" class="sr-only">Pergunta opcional ao Consultor IA</label>
-                            <input type="text" id="inputPerguntaIa" maxlength="300" placeholder="Opcional: pergunte algo (ex.: Vale a pena aportar em MXRF11 ou Tesouro IPCA+ hoje?)">
+                            <input type="text" id="inputPerguntaIa" maxlength="300" placeholder="Opcional: pergunte algo (ex.: Vale a pena aportar em BBAS3 ou MXRF11 hoje?)">
                         </div>
                         <button type="submit" class="btn btn-primary" id="btnAnalisarCarteiraIa">Analisar com IA</button>
                     </form>
@@ -1568,7 +1583,7 @@
                     <div class="panel-header">
                         <div>
                             <h3>Radar de Mercado (B3 &amp; Tesouro Direto)</h3>
-                            <p class="panel-subtitle">Preços, desconto frente à máxima de 52 semanas, proventos 12m e taxas do Tesouro</p>
+                            <p class="panel-subtitle">Preços, Preço Teto Barsi (DY ≥ 6% a.a.), setor BESST, desconto frente à máxima de 52 semanas e Tesouro</p>
                         </div>
                     </div>
                     <div class="table-responsive">
@@ -1578,6 +1593,7 @@
                                     <th>Ativo / Título</th>
                                     <th>Classe</th>
                                     <th class="text-right">Preço Unit.</th>
+                                    <th class="text-right">Preço Teto (Barsi)</th>
                                     <th class="text-right">vs Máx. 52s</th>
                                     <th class="text-right">DY / Taxa</th>
                                     <th>Sinal</th>
@@ -1920,6 +1936,6 @@
 
     <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=5.5"></script>
+    <script type="module" src="/js/main.js?v=5.6"></script>
 </body>
 </html>
