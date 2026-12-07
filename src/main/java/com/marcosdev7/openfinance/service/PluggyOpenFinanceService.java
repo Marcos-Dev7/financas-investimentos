@@ -279,6 +279,12 @@ public class PluggyOpenFinanceService {
                     if (!issuerInv.isBlank()) pistasBanco.add(issuerInv);
 
                     String nomeInv = ExtratoImportadorService.sanitizarDescricao(inv.path("name").asText("Investimento"));
+                    String codigoInv = ExtratoImportadorService.sanitizarDescricao(inv.path("code").asText(""))
+                            .trim()
+                            .toUpperCase(Locale.ROOT);
+                    if (!codigoInv.isBlank() && !nomeInv.toUpperCase(Locale.ROOT).contains(codigoInv)) {
+                        nomeInv = "Investimento".equalsIgnoreCase(nomeInv) ? codigoInv : codigoInv + " · " + nomeInv;
+                    }
                     pistasBanco.add(nomeInv);
                     String tipoInv = inv.path("type").asText("FIXED_INCOME");
                     String subtipoInv = inv.path("subtype").asText("");

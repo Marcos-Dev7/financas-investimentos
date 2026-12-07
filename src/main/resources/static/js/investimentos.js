@@ -1,6 +1,6 @@
-import { state } from './state.js?v=5.6';
-import { apiFetch } from './api.js?v=5.6';
-import { escapeHtml, formatarValorInput, formatCurrency, parseValorMonetario, showToast } from './ui.js?v=5.6';
+import { state } from './state.js?v=5.8';
+import { apiFetch } from './api.js?v=5.8';
+import { escapeHtml, formatarValorInput, formatCurrency, parseValorMonetario, showToast } from './ui.js?v=5.8';
 
 let ultimoResumoInvestimentos = null;
 
@@ -160,10 +160,47 @@ function renderizarCarteiraInvestimentos(d) {
     ultimoResumoInvestimentos = d;
 
     const ind = d.indicadores || {};
-    document.getElementById('invSelicValor').textContent = ind.selicMetaAnual != null ? `${Number(ind.selicMetaAnual).toFixed(2)}% a.a.` : 'Indisp.';
-    document.getElementById('invCdiValor').textContent = ind.cdiAnual != null ? `${Number(ind.cdiAnual).toFixed(2)}% a.a.` : 'Indisp.';
-    document.getElementById('invIpcaValor').textContent = ind.ipcaMensal != null ? `${Number(ind.ipcaMensal).toFixed(2)}% mês` : 'Indisp.';
-    document.getElementById('invSaldoTotalValor').textContent = formatCurrency(d.saldoTotalCarteira || 0);
+    const selicNum = ind.selicMetaAnual != null ? Number(ind.selicMetaAnual) : null;
+    const cdiNum = ind.cdiAnual != null ? Number(ind.cdiAnual) : null;
+    const ipcaNum = ind.ipcaMensal != null ? Number(ind.ipcaMensal) : null;
+    const saldoCarteiraNum = Number(d.saldoTotalCarteira || 0);
+
+    document.getElementById('invSelicValor').textContent = selicNum != null ? `${selicNum.toFixed(2)}% a.a.` : 'Indisp.';
+    const selicHintEl = document.getElementById('invSelicHint');
+    if (selicHintEl && selicNum != null) {
+        selicHintEl.textContent = selicNum >= 11 ? 'Juros altos • bom p/ Renda Fixa' : 'Juros moderados • favorece Bolsa';
+        selicHintEl.className = `stat-sub ${selicNum >= 11 ? 'text-healthy' : ''}`;
+    }
+
+    document.getElementById('invCdiValor').textContent = cdiNum != null ? `${cdiNum.toFixed(2)}% a.a.` : 'Indisp.';
+    const cdiHintEl = document.getElementById('invCdiHint');
+    if (cdiHintEl && cdiNum != null) {
+        cdiHintEl.textContent = 'Busque CDB ≥ 100% do CDI';
+    }
+
+    document.getElementById('invIpcaValor').textContent = ipcaNum != null ? `${ipcaNum.toFixed(2)}% mês` : 'Indisp.';
+    const ipcaHintEl = document.getElementById('invIpcaHint');
+    if (ipcaHintEl && ipcaNum != null) {
+        if (ipcaNum <= 0.45) {
+            ipcaHintEl.textContent = 'Inflação controlada (Bom)';
+            ipcaHintEl.className = 'stat-sub text-healthy';
+        } else if (ipcaNum <= 0.65) {
+            ipcaHintEl.textContent = 'Inflação moderada (Atenção)';
+            ipcaHintEl.className = 'stat-sub';
+        } else {
+            ipcaHintEl.textContent = 'Inflação alta • prefira IPCA+';
+            ipcaHintEl.className = 'stat-sub text-warning';
+        }
+    }
+
+    document.getElementById('invSaldoTotalValor').textContent = formatCurrency(saldoCarteiraNum);
+    const carteiraHintEl = document.getElementById('invCarteiraHint');
+    if (carteiraHintEl) {
+        carteiraHintEl.textContent = saldoCarteiraNum > 0
+            ? 'Consolidado Open Finance'
+            : 'Conecte contas na aba Planejador';
+        carteiraHintEl.className = `stat-sub ${saldoCarteiraNum > 0 ? 'text-healthy' : ''}`;
+    }
 
     const rendaEl = document.getElementById('invRendaPassivaValor');
     if (rendaEl) {
@@ -171,7 +208,12 @@ function renderizarCarteiraInvestimentos(d) {
     }
     const cobEl = document.getElementById('invCoberturaFixosTexto');
     if (cobEl) {
-        cobEl.textContent = `${Number(d.coberturaDespesasFixasPct || 0).toFixed(1)}% dos gastos fixos`;
+        const cobPct = Number(d.coberturaDespesasFixasPct || 0);
+        const statusCob = cobPct >= 100
+            ? 'Independência (Excelente)'
+            : (cobPct >= 25 ? 'Bom avanço' : (cobPct > 0 ? 'Em construção' : 'Sem base ainda'));
+        cobEl.textContent = `${cobPct.toFixed(1)}% dos fixos • ${statusCob}`;
+        cobEl.className = `stat-sub ${cobPct >= 25 ? 'text-healthy' : ''}`;
     }
 
     const libValorEl = document.getElementById('invLiberdadeValor');
@@ -220,6 +262,22 @@ function renderizarCarteiraInvestimentos(d) {
     document.getElementById('invReservaMetaHint').textContent = Number(d.gastoFixoMensal || 0) > 0
         ? `${d.mesesReserva} meses × ${formatCurrency(d.gastoFixoMensal)} de despesas fixas`
         : 'Cadastre despesas fixas no Painel para calcular a reserva ideal';
+    const resBadgeEl = document.getElementById('invReservaStatusBadge');
+    if (resBadgeEl) {
+        if (Number(d.reservaIdealCdb || 0) <= 0) {
+            resBadgeEl.className = 'badge badge-neutral';
+            resBadgeEl.textContent = 'Sem meta definida';
+        } else if (pctRes >= 100) {
+            resBadgeEl.className = 'badge badge-paga';
+            resBadgeEl.textContent = 'Completa (Excelente)';
+        } else if (pctRes >= 50) {
+            resBadgeEl.className = 'badge badge-fixa';
+            resBadgeEl.textContent = 'No caminho (Bom)';
+        } else {
+            resBadgeEl.className = 'badge badge-parcela';
+            resBadgeEl.textContent = 'Prioridade • Baixa';
+        }
+    }
     const barReserva = document.getElementById('invReservaProgressBar');
     if (barReserva) barReserva.style.width = `${pctRes}%`;
 
@@ -259,15 +317,24 @@ function renderizarCarteiraInvestimentos(d) {
     if (tbodyClasses) {
         tbodyClasses.innerHTML = (d.classes || []).map(c => {
             const desvio = Number(c.desvioPct || 0);
-            const cls = desvio < -4 ? 'text-danger' : (desvio > 4 ? 'text-healthy' : '');
-            const sinal = desvio > 0 ? `+${desvio.toFixed(1)}` : desvio.toFixed(1);
+            let situacaoHtml;
+            if (saldoCarteiraNum <= 0) {
+                situacaoHtml = `<span class="badge badge-neutral">Sem saldo</span><br><small class="stat-sub">Meta ${c.pctAlvo}%</small>`;
+            } else if (Math.abs(desvio) <= 5) {
+                const sinal = desvio > 0 ? `+${desvio.toFixed(1)}` : desvio.toFixed(1);
+                situacaoHtml = `<span class="badge badge-paga">Equilibrado (Bom)</span><br><small class="stat-sub">${sinal} p.p. da meta</small>`;
+            } else if (desvio < -5) {
+                situacaoHtml = `<span class="badge badge-parcela">Falta aportar</span><br><small class="stat-sub">${Math.abs(desvio).toFixed(1)}% abaixo da meta</small>`;
+            } else {
+                situacaoHtml = `<span class="badge badge-fixa">Acima do alvo</span><br><small class="stat-sub">+${desvio.toFixed(1)}% • pause aportes aqui</small>`;
+            }
             return `
                 <tr>
                     <td data-label="Classe"><strong>${escapeHtml(c.nome)}</strong></td>
                     <td data-label="Saldo Atual" class="text-right tabular">${formatCurrency(c.saldoAtual)}</td>
                     <td data-label="Atual (%)" class="text-right tabular">${Number(c.pctAtual || 0).toFixed(1)}%</td>
                     <td data-label="Alvo (%)" class="text-right tabular">${c.pctAlvo}%</td>
-                    <td data-label="Desvio" class="text-right tabular ${cls}"><strong>${sinal} p.p.</strong></td>
+                    <td data-label="Situação vs Alvo" class="text-right">${situacaoHtml}</td>
                 </tr>
             `;
         }).join('');
@@ -292,36 +359,109 @@ function renderizarCarteiraInvestimentos(d) {
             `).join('');
     }
 
+    const vendaTrocaEl = document.getElementById('listaVendaTroca');
+    if (vendaTrocaEl) {
+        const sugestoes = d.sugestoesVendaTroca || [];
+        vendaTrocaEl.innerHTML = sugestoes.length === 0
+            ? '<div class="empty-state-sm">Conecte seus ativos na aba Planejador (ou acumule saldo fora da Reserva de Emergência) para acompanhar os sinais inteligentes de manter vs trocar.</div>'
+            : sugestoes.map(v => {
+                const score = Math.max(0, Math.min(100, Number(v.scoreVenda || 0)));
+                const badgeCls = v.nivel === 'VENDA_SUGERIDA'
+                    ? 'badge-parcela'
+                    : (v.nivel === 'OPORTUNIDADE' ? 'badge-paga' : 'badge-neutral');
+                const fillCls = score >= 70
+                    ? 'inv-heat-fill--high'
+                    : (score >= 45 ? 'inv-heat-fill--mid' : 'inv-heat-fill--low');
+                const trocaHtml = v.ativoDestinoSugerido
+                    ? `<div class="inv-swap-box">${v.valorSugeridoTroca != null
+                        ? `<strong>Troca sugerida:</strong> realocar ~${formatCurrency(v.valorSugeridoTroca)} → <strong>${escapeHtml(v.ativoDestinoSugerido)}</strong>`
+                        : `<strong>Próximo aporte sugerido:</strong> direcionar para <strong>${escapeHtml(v.ativoDestinoSugerido)}</strong>`}</div>`
+                    : '';
+                return `
+                    <article class="inv-opp-card rb-spotlight">
+                        <div class="income-top" style="margin-bottom: 0.2rem;">
+                            <span class="badge ${badgeCls}">${escapeHtml(v.acao || '')}</span>
+                            <strong class="tabular">${formatCurrency(v.saldoAtual || 0)}</strong>
+                        </div>
+                        <strong>${escapeHtml(v.ativoOrigem || '')}</strong>
+                        <span class="inv-opp-tecnica">${escapeHtml(v.classeOrigem || '')}</span>
+                        <div class="inv-heat-wrap">
+                            <div class="inv-heat-head">
+                                <span>${escapeHtml(v.rotuloMetrica || '')}</span>
+                                <strong class="tabular">${score}/100</strong>
+                            </div>
+                            <div class="inv-heat-meter" aria-hidden="true">
+                                <div class="inv-heat-fill ${fillCls}" style="width: ${score}%;"></div>
+                            </div>
+                        </div>
+                        <p>${escapeHtml(v.explicacao || '')}</p>
+                        ${trocaHtml}
+                        <small class="inv-tax-note">${escapeHtml(v.alertaImposto || '')}</small>
+                    </article>
+                `;
+            }).join('');
+    }
+
     const tbodyRadar = document.getElementById('tbodyRadarMercado');
     if (tbodyRadar) {
         const radar = d.radarMercado || [];
         tbodyRadar.innerHTML = radar.length === 0
             ? '<tr><td colspan="7" class="empty-state">Nenhuma cotação obtida no momento. Tente atualizar novamente em instantes.</td></tr>'
             : radar.map(r => {
-                const var52 = r.variacao52SemPct != null ? `${Number(r.variacao52SemPct).toFixed(1)}%` : '—';
-                const dyOuTaxa = r.classe === 'Tesouro Direto'
-                    ? `${Number(r.dividendYield12m || 0).toFixed(2)}% a.a.`
-                    : (Number(r.dividendYield12m || 0) > 0 ? `${Number(r.dividendYield12m).toFixed(2)}%` : '—');
-                const tetoBarsiHtml = r.precoTetoBarsi != null
-                    ? `${formatCurrency(r.precoTetoBarsi)}${r.margemBarsiPct != null ? `<br><small class="stat-sub ${Number(r.margemBarsiPct) >= 0 ? 'text-healthy' : ''}">${Number(r.margemBarsiPct) >= 0 ? '+' : ''}${Number(r.margemBarsiPct).toFixed(1)}% margem</small>` : ''}`
-                    : '—';
+                const ehTesouro = r.classe === 'Tesouro Direto';
+                let var52Html = '—';
+                if (!ehTesouro && r.variacao52SemPct != null) {
+                    const v = Number(r.variacao52SemPct);
+                    if (v <= -8) {
+                        var52Html = `<span class="text-healthy"><strong>${v.toFixed(1)}%</strong></span><br><small class="stat-sub text-healthy">Desconto bom</small>`;
+                    } else if (v < -2) {
+                        var52Html = `<span>${v.toFixed(1)}%</span><br><small class="stat-sub">Leve desconto</small>`;
+                    } else {
+                        var52Html = `<span class="text-warning">${v.toFixed(1)}%</span><br><small class="stat-sub">Perto do topo</small>`;
+                    }
+                }
+
+                const dyNum = Number(r.dividendYield12m || 0);
+                let dyOuTaxaHtml = '—';
+                if (ehTesouro) {
+                    const clsTes = dyNum >= 6 ? 'text-healthy' : '';
+                    dyOuTaxaHtml = `<span class="${clsTes}"><strong>${dyNum.toFixed(2)}% a.a.</strong></span><br><small class="stat-sub ${clsTes}">${dyNum >= 6 ? 'Taxa atrativa' : 'Em linha'}</small>`;
+                } else if (dyNum > 0) {
+                    const bomDy = dyNum >= 6;
+                    dyOuTaxaHtml = `<span class="${bomDy ? 'text-healthy' : ''}"><strong>${dyNum.toFixed(2)}%</strong></span><br><small class="stat-sub ${bomDy ? 'text-healthy' : ''}">${bomDy ? 'Bom (≥ 6%)' : 'Abaixo de 6%'}</small>`;
+                }
+
+                let tetoBarsiHtml = '—';
+                if (r.precoTetoBarsi != null) {
+                    const margem = r.margemBarsiPct != null ? Number(r.margemBarsiPct) : null;
+                    if (margem != null && margem >= 0) {
+                        tetoBarsiHtml = `${formatCurrency(r.precoTetoBarsi)}<br><small class="stat-sub text-healthy">Barato (+${margem.toFixed(1)}% abaixo)</small>`;
+                    } else if (margem != null) {
+                        tetoBarsiHtml = `${formatCurrency(r.precoTetoBarsi)}<br><small class="stat-sub text-warning">Caro p/ Barsi (${Math.abs(margem).toFixed(1)}% acima)</small>`;
+                    } else {
+                        tetoBarsiHtml = formatCurrency(r.precoTetoBarsi);
+                    }
+                }
+
                 const rec = r.recomendacaoCompra || '';
-                const sinalCls = rec === 'COMPRA FORTE' || rec === 'BOM PARA COMPRAR' || r.sinal?.includes('Desconto') || r.sinal?.includes('atrativa') || r.sinal?.includes('Abaixo do Preço Teto')
+                const sinalCls = rec === 'COMPRA FORTE' || rec === 'BOM PARA COMPRAR' || r.sinal?.includes('Desconto') || r.sinal?.includes('atrativa') || r.sinal?.includes('Abaixo')
                     ? 'badge-paga'
                     : (rec === 'AGUARDAR' || r.sinal?.includes('máxima') || r.sinal?.includes('Acima') ? 'badge-parcela' : 'badge-neutral');
                 const labelPrincipal = rec || r.sinal || 'Em linha';
-                const detalheSinal = rec && r.sinal && rec !== r.sinal
-                    ? `<br><small class="stat-sub">${escapeHtml(r.sinal)}</small>`
-                    : '';
+                const detalheSinal = rec === 'AGUARDAR'
+                    ? '<br><small class="stat-sub">Preço esticado agora</small>'
+                    : (rec && r.sinal && rec !== r.sinal
+                        ? `<br><small class="stat-sub">${escapeHtml(r.sinal)}</small>`
+                        : '');
                 return `
                     <tr>
                         <td data-label="Ativo"><strong>${escapeHtml(r.ticker)}</strong>${r.setorBarsi ? `<br><small class="stat-sub">${escapeHtml(r.setorBarsi)}</small>` : ''}</td>
                         <td data-label="Classe">${escapeHtml(r.classe)}</td>
-                        <td data-label="Preço Unit." class="text-right tabular">${formatCurrency(r.precoAtual || 0)}</td>
-                        <td data-label="Preço Teto (Barsi)" class="text-right tabular">${tetoBarsiHtml}</td>
-                        <td data-label="vs Máx. 52s" class="text-right tabular">${var52}</td>
-                        <td data-label="DY / Taxa" class="text-right tabular">${dyOuTaxa}</td>
-                        <td data-label="Sinal"><span class="badge ${sinalCls}">${escapeHtml(labelPrincipal)}</span>${detalheSinal}</td>
+                        <td data-label="Preço Hoje" class="text-right tabular">${formatCurrency(r.precoAtual || 0)}</td>
+                        <td data-label="Teto Barsi (DY 6%)" class="text-right tabular">${tetoBarsiHtml}</td>
+                        <td data-label="Desconto 52s" class="text-right tabular">${var52Html}</td>
+                        <td data-label="Rendimento 12m" class="text-right tabular">${dyOuTaxaHtml}</td>
+                        <td data-label="Avaliação"><span class="badge ${sinalCls}">${escapeHtml(labelPrincipal)}</span>${detalheSinal}</td>
                     </tr>
                 `;
             }).join('');

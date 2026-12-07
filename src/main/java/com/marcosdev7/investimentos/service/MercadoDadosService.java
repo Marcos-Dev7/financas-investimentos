@@ -33,7 +33,14 @@ public class MercadoDadosService {
     private static final BigDecimal CEM = new BigDecimal("100");
     private static final long CACHE_TTL_SEGUNDOS = 1_800L; // 30 minutos
     private static final Set<String> ETFS_CONHECIDOS = Set.of(
-            "BOVA11", "IVVB11", "SMAL11", "HASH11", "DIVO11", "XINA11", "SPXI11", "NASD11", "WRLD11"
+            "BOVA11", "BOVV11", "BBOV11", "IVVB11", "SMAL11", "HASH11", "DIVO11",
+            "XINA11", "SPXI11", "NASD11", "WRLD11", "MATB11", "FIND11", "NDIV11",
+            "GOLD11", "IMAB11", "IRFM11", "B5P211", "QBTC11", "BITH11", "TECK11",
+            "XFIX11", "IFIX11"
+    );
+    private static final Set<String> UNITS_ACOES_CONHECIDAS = Set.of(
+            "TAEE11", "SANB11", "BPAC11", "SAPR11", "KLBN11", "ALUP11",
+            "ENGI11", "TRPL11", "SULA11", "IGTI11", "BRBI11", "VITT11"
     );
     private static final Map<String, String> SETORES_BESST = Map.ofEntries(
             Map.entry("BBAS3", "BESST • Bancos"),
@@ -302,11 +309,23 @@ public class MercadoDadosService {
                 .toList();
     }
 
+    public static boolean ehTickerFii(String ticker) {
+        if (ticker == null) {
+            return false;
+        }
+        String norm = ticker.trim().toUpperCase(Locale.ROOT).replace(".SA", "");
+        if (ETFS_CONHECIDOS.contains(norm) || UNITS_ACOES_CONHECIDAS.contains(norm) || SETORES_BESST.containsKey(norm)) {
+            return false;
+        }
+        return norm.matches("^[A-Z]{4}11B?$");
+    }
+
     public static String classificarTickerB3(String ticker) {
-        if (ETFS_CONHECIDOS.contains(ticker)) {
+        String norm = ticker != null ? ticker.trim().toUpperCase(Locale.ROOT).replace(".SA", "") : "";
+        if (ETFS_CONHECIDOS.contains(norm) || UNITS_ACOES_CONHECIDAS.contains(norm) || SETORES_BESST.containsKey(norm)) {
             return "Ações / ETFs";
         }
-        if (ticker.endsWith("11") || ticker.endsWith("11B")) {
+        if (ehTickerFii(norm)) {
             return "FIIs";
         }
         return "Ações / ETFs";

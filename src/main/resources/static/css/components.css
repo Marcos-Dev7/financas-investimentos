@@ -2427,6 +2427,92 @@
     color: var(--text-muted);
 }
 
+.inv-legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    padding: 0.65rem 0.85rem;
+    margin-bottom: var(--space-3);
+    background-color: var(--bg-control);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
+}
+
+.inv-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.inv-reserva-right {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.inv-heat-wrap {
+    margin: 0.35rem 0 0.25rem;
+}
+
+.inv-heat-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    margin-bottom: 0.25rem;
+}
+
+.inv-heat-meter {
+    width: 100%;
+    height: 7px;
+    border-radius: 999px;
+    background-color: var(--bg-panel);
+    overflow: hidden;
+    border: 1px solid var(--border-subtle);
+}
+
+.inv-heat-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.35s ease;
+}
+
+.inv-heat-fill--low {
+    background-color: var(--status-success-fg);
+}
+
+.inv-heat-fill--mid {
+    background-color: var(--status-info-fg);
+}
+
+.inv-heat-fill--high {
+    background-color: var(--status-warning-fg);
+}
+
+.inv-swap-box {
+    margin-top: 0.45rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--status-warning-bg);
+    border: 1px solid var(--status-warning-border);
+    color: var(--status-warning-fg);
+    font-size: 0.78rem;
+    line-height: 1.4;
+}
+
+.inv-tax-note {
+    display: block;
+    margin-top: 0.35rem;
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    line-height: 1.35;
+}
+
 .ios-install-banner {
     position: fixed;
     left: var(--space-3);

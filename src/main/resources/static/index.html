@@ -13,10 +13,10 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="apple-touch-icon" href="/logo.png">
-    <link rel="stylesheet" href="/css/tokens.css?v=5.6">
-    <link rel="stylesheet" href="/css/layout.css?v=5.6">
-    <link rel="stylesheet" href="/css/components.css?v=5.6">
-    <link rel="stylesheet" href="/css/reactbits.css?v=5.6">
+    <link rel="stylesheet" href="/css/tokens.css?v=5.8">
+    <link rel="stylesheet" href="/css/layout.css?v=5.8">
+    <link rel="stylesheet" href="/css/components.css?v=5.8">
+    <link rel="stylesheet" href="/css/reactbits.css?v=5.8">
 </head>
 <body>
     <a class="skip-link" id="skipLinkMain" href="#mainWorkspace">Pular para o conteúdo principal</a>
@@ -1422,18 +1422,22 @@
                         <div class="stat-card">
                             <span class="stat-label">Selic Meta</span>
                             <strong class="stat-value tabular" id="invSelicValor">--</strong>
+                            <small class="stat-sub" id="invSelicHint">Juro básico da economia</small>
                         </div>
                         <div class="stat-card">
                             <span class="stat-label">CDI Anual (BCB)</span>
                             <strong class="stat-value tabular text-healthy" id="invCdiValor">--</strong>
+                            <small class="stat-sub" id="invCdiHint">Busque CDB ≥ 100% CDI</small>
                         </div>
                         <div class="stat-card">
                             <span class="stat-label">IPCA (Último mês)</span>
                             <strong class="stat-value tabular" id="invIpcaValor">--</strong>
+                            <small class="stat-sub" id="invIpcaHint">Inflação mensal oficial</small>
                         </div>
                         <div class="stat-card">
                             <span class="stat-label">Carteira Monitorada</span>
                             <strong class="stat-value tabular text-healthy" id="invSaldoTotalValor">R$ 0,00</strong>
+                            <small class="stat-sub" id="invCarteiraHint">Open Finance conectado</small>
                         </div>
                         <div class="stat-card">
                             <span class="stat-label">Renda Passiva Est.</span>
@@ -1443,7 +1447,7 @@
                         <div class="stat-card">
                             <span class="stat-label">Liberdade Financ.</span>
                             <strong class="stat-value tabular text-healthy" id="invLiberdadeValor">R$ 0,00</strong>
-                            <small class="stat-sub" id="invLiberdadeHint">Meta 100% dos fixos (regra 6% a.a.)</small>
+                            <small class="stat-sub" id="invLiberdadeHint">Meta p/ viver de renda</small>
                         </div>
                     </div>
                 </div>
@@ -1454,7 +1458,10 @@
                             <h3>Reserva de Emergência em CDB</h3>
                             <p class="panel-subtitle" id="invReservaMetaHint">Baseado nos seus gastos fixos mensais do Painel</p>
                         </div>
-                        <strong class="tabular" id="invReservaTexto">R$ 0,00 de R$ 0,00</strong>
+                        <div class="inv-reserva-right">
+                            <span class="badge badge-neutral" id="invReservaStatusBadge">Calculando</span>
+                            <strong class="tabular" id="invReservaTexto">R$ 0,00 de R$ 0,00</strong>
+                        </div>
                     </div>
                     <div class="progress-wrap progress-lg">
                         <div class="progress-bar" id="invReservaProgressBar" style="width: 0%;"></div>
@@ -1524,12 +1531,33 @@
                 <div class="panel">
                     <div class="panel-header">
                         <div>
+                            <h3>Investimento Inteligente: Quando Manter, Vender ou Trocar</h3>
+                            <p class="panel-subtitle">Índice de Calor (0 a 100) cruzando concentração da carteira, Preço Teto Barsi, máxima 52s e lucro acumulado</p>
+                        </div>
+                    </div>
+                    <div class="inv-legend-bar" aria-label="Como ler o Índice de Calor de Venda">
+                        <span class="inv-legend-item"><span class="badge badge-paga">Calor 0–44</span> Barato / Hold — não venda</span>
+                        <span class="inv-legend-item"><span class="badge badge-neutral">Calor 45–69</span> Manter — reequilibre só com aportes</span>
+                        <span class="inv-legend-item"><span class="badge badge-parcela">Calor 70–100</span> Esticado + concentrado + no lucro — avaliar troca</span>
+                    </div>
+                    <div id="listaVendaTroca" class="inv-opportunities-grid"></div>
+                </div>
+
+                <div class="panel">
+                    <div class="panel-header">
+                        <div>
                             <h3>Alocação Atual vs Carteira-Alvo</h3>
                             <p class="panel-subtitle" id="invMetodoAtivoTexto">Escolha um perfil de risco ou ajuste seus percentuais ideais</p>
                         </div>
                     </div>
 
                     <div id="invPerfisContainer" class="inv-profiles-grid"></div>
+
+                    <div class="inv-legend-bar" aria-label="Legenda da alocação">
+                        <span class="inv-legend-item"><span class="badge badge-paga">Equilibrado</span> Perto do ideal (bom)</span>
+                        <span class="inv-legend-item"><span class="badge badge-parcela">Abaixo do alvo</span> Falta investir aqui</span>
+                        <span class="inv-legend-item"><span class="badge badge-fixa">Acima do alvo</span> Concentrado (pause novos aportes, sem vender)</span>
+                    </div>
 
                     <div class="table-responsive" style="margin-bottom: var(--space-4);">
                         <table class="data-table">
@@ -1539,7 +1567,7 @@
                                     <th class="text-right">Saldo Atual</th>
                                     <th class="text-right">Atual (%)</th>
                                     <th class="text-right">Alvo (%)</th>
-                                    <th class="text-right">Desvio</th>
+                                    <th class="text-right">Situação vs Alvo</th>
                                 </tr>
                             </thead>
                             <tbody id="tbodyAlocacaoClasses"></tbody>
@@ -1583,8 +1611,14 @@
                     <div class="panel-header">
                         <div>
                             <h3>Radar de Mercado (B3 &amp; Tesouro Direto)</h3>
-                            <p class="panel-subtitle">Preços, Preço Teto Barsi (DY ≥ 6% a.a.), setor BESST, desconto frente à máxima de 52 semanas e Tesouro</p>
+                            <p class="panel-subtitle">Verde indica preço barato, bom pagador de dividendos (DY ≥ 6%) ou taxa atrativa no Tesouro</p>
                         </div>
+                    </div>
+                    <div class="inv-legend-bar" aria-label="Como ler os sinais do mercado">
+                        <span class="inv-legend-item"><strong>Teto Barsi:</strong> preço máx. p/ render ≥ 6% a.a. (abaixo = barato)</span>
+                        <span class="inv-legend-item"><strong>Desconto 52s:</strong> queda da máxima do ano (ex.: -10% = promoção)</span>
+                        <span class="inv-legend-item"><span class="badge badge-paga">COMPRA FORTE / BOM</span> Oportunidade</span>
+                        <span class="inv-legend-item"><span class="badge badge-parcela">AGUARDAR</span> Preço esticado</span>
                     </div>
                     <div class="table-responsive">
                         <table class="data-table">
@@ -1592,11 +1626,11 @@
                                 <tr>
                                     <th>Ativo / Título</th>
                                     <th>Classe</th>
-                                    <th class="text-right">Preço Unit.</th>
-                                    <th class="text-right">Preço Teto (Barsi)</th>
-                                    <th class="text-right">vs Máx. 52s</th>
-                                    <th class="text-right">DY / Taxa</th>
-                                    <th>Sinal</th>
+                                    <th class="text-right">Preço Hoje</th>
+                                    <th class="text-right">Teto Barsi (DY 6%)</th>
+                                    <th class="text-right">Desconto 52s</th>
+                                    <th class="text-right">Rendimento 12m</th>
+                                    <th>Avaliação</th>
                                 </tr>
                             </thead>
                             <tbody id="tbodyRadarMercado"></tbody>
@@ -1936,6 +1970,6 @@
 
     <div id="toastContainer" class="toast-container" aria-label="Notificações do sistema"></div>
 
-    <script type="module" src="/js/main.js?v=5.6"></script>
+    <script type="module" src="/js/main.js?v=5.8"></script>
 </body>
 </html>

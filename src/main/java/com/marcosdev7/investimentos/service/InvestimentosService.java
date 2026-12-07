@@ -23,8 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.Normalizer;
 import java.time.YearMonth;
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
@@ -33,6 +36,9 @@ public class InvestimentosService {
 
     private static final BigDecimal CEM = new BigDecimal("100");
     private static final BigDecimal APORTE_PADRAO = new BigDecimal("500.00");
+    private static final BigDecimal LIMITE_ISENCAO_IR_ACOES = new BigDecimal("19500.00");
+    private static final Pattern TICKER_B3_11_PATTERN = Pattern.compile("\\b([A-Z]{4}11B?)\\b");
+    private static final Pattern TICKER_ACAO_PATTERN = Pattern.compile("\\b([A-Z]{4}(?:[3-8]|3[45]|11))\\b");
 
     private final EstrategiaCarteiraRepository estrategiaRepository;
     private final DespesaRepository despesaRepository;
@@ -136,6 +142,9 @@ public class InvestimentosService {
         List<OportunidadeMercadoDTO> oportunidades = gerarOportunidadesEstruturadas(
                 perfilAtivo, pctReservaCdb, faltaReservaCdb, classes, indicadores, radarMercado
         );
+        List<SugestaoVendaTrocaDTO> sugestoesVendaTroca = gerarSugestoesVendaTroca(
+                ativosPluggy, classes, radarMercado, saldoTotalCarteira, faltaReservaCdb
+        );
         List<PerfilEstrategiaSugeridaDTO> perfisDisponiveis = Arrays.stream(PerfilRiscoInvestimento.values())
                 .map(PerfilEstrategiaSugeridaDTO::de)
                 .toList();
@@ -185,6 +194,7 @@ public class InvestimentosService {
                 plano,
                 alertas,
                 oportunidades,
+                sugestoesVendaTroca,
                 perfisDisponiveis
         );
     }
@@ -549,18 +559,35 @@ public class InvestimentosService {
         return lista;
     }
 
-    private String classificarInvestimentoPluggy(InvestimentoPluggyDTO inv) {
+    public static String classificarInvestimentoPluggy(InvestimentoPluggyDTO inv) {
+        if (inv == null) {
+            return "LIQUIDEZ";
+        }
         String tipo = (inv.tipo() != null ? inv.tipo() : "").toUpperCase(Locale.ROOT);
         String subtipo = (inv.subtipo() != null ? inv.subtipo() : "").toUpperCase(Locale.ROOT);
-        String nome = (inv.nome() != null ? inv.nome() : "").toUpperCase(Locale.ROOT);
+        String nomeBruto = inv.nome() != null ? inv.nome() : "";
+        String nome = Normalizer.normalize(nomeBruto, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .toUpperCase(Locale.ROOT);
 
-        if ("TREASURY".equals(tipo) || nome.contains("TESOURO")) {
+        if ("TREASURY".equals(tipo) || subtipo.contains("TREASURY") || nome.contains("TESOURO")) {
             return "TESOURO";
         }
-        if ("REAL_ESTATE_FUND".equals(tipo) || subtipo.contains("FII")) {
+        if (tipo.contains("REAL_ESTATE") || subtipo.contains("REAL_ESTATE")
+                || tipo.contains("FII") || subtipo.contains("FII") || subtipo.contains("REIT")
+                || nome.contains("FII") || nome.contains("IMOBILIARI")
+                || nome.contains("REAL ESTATE") || nome.contains("FIAGRO")) {
             return "FIIS";
         }
-        if ("STOCK".equals(tipo) || "EQUITY".equals(tipo) || "ETF".equals(tipo) || "BDR".equals(tipo)) {
+        Matcher matcherFii = TICKER_B3_11_PATTERN.matcher(nome);
+        while (matcherFii.find()) {
+            if (MercadoDadosService.ehTickerFii(matcherFii.group(1))) {
+                return "FIIS";
+            }
+        }
+        if ("STOCK".equals(tipo) || "EQUITY".equals(tipo) || "ETF".equals(tipo) || "BDR".equals(tipo)
+                || subtipo.contains("STOCK") || subtipo.contains("ETF") || subtipo.contains("BDR")
+                || TICKER_ACAO_PATTERN.matcher(nome).find()) {
             return "ACOES";
         }
         return "LIQUIDEZ";
@@ -602,6 +629,247 @@ public class InvestimentosService {
 
         return BigDecimal.valueOf(Math.max(0.0, mensal)).setScale(2, RoundingMode.HALF_UP);
     }
+
+    private List<SugestaoVendaTrocaDTO> gerarSugestoesVendaTroca(
+            List<InvestimentoPluggyDTO> ativosPluggy,
+            List<ClasseAlocacaoDTO> classes,
+            List<AtivoMercadoDTO> radarMercado,
+            BigDecimal saldoTotalCarteira,
+            BigDecimal faltaReservaCdb
+    ) {
+        if (ativosPluggy == null || ativosPluggy.isEmpty()) {
+            return List.of();
+        }
+
+        Map<String, ClasseAlocacaoDTO> classePorChave = new HashMap<>();
+        for (ClasseAlocacaoDTO c : classes) {
+            classePorChave.put(c.chave(), c);
+        }
+        Map<String, AtivoMercadoDTO> radarPorTicker = new HashMap<>();
+        for (AtivoMercadoDTO a : radarMercado) {
+            if (a.ticker() != null) {
+                radarPorTicker.put(a.ticker().toUpperCase(Locale.ROOT), a);
+            }
+        }
+
+        DestinoTroca destino = resolverMelhorDestinoTroca(classes, radarMercado, faltaReservaCdb);
+        List<SugestaoVendaTrocaDTO> analises = new ArrayList<>();
+
+        for (InvestimentoPluggyDTO inv : ativosPluggy) {
+            BigDecimal saldo = inv.saldo() != null ? inv.saldo() : BigDecimal.ZERO;
+            if (saldo.compareTo(new BigDecimal("20.00")) < 0) {
+                continue;
+            }
+            String chaveClasse = classificarInvestimentoPluggy(inv);
+            ClasseAlocacaoDTO classeInfo = classePorChave.get(chaveClasse);
+            if (classeInfo == null) {
+                continue;
+            }
+            // Não sugere vender reserva de CDB ou Tesouro enquanto reserva não sobrar muito acima da meta
+            if ("LIQUIDEZ".equals(chaveClasse) && faltaReservaCdb.compareTo(BigDecimal.ZERO) > 0) {
+                continue;
+            }
+            if (("LIQUIDEZ".equals(chaveClasse) || "TESOURO".equals(chaveClasse))
+                    && classeInfo.desvioPct().compareTo(new BigDecimal("15.0")) < 0) {
+                continue;
+            }
+
+            String ticker = extrairTickerB3(inv.nome());
+            AtivoMercadoDTO ativoRadar = ticker != null ? radarPorTicker.get(ticker) : null;
+            BigDecimal desvio = classeInfo.desvioPct() != null ? classeInfo.desvioPct() : BigDecimal.ZERO;
+            BigDecimal rendimento = inv.rendimento();
+
+            int score = 30;
+            if (desvio.compareTo(new BigDecimal("15.0")) >= 0) {
+                score += 30;
+            } else if (desvio.compareTo(new BigDecimal("8.0")) >= 0) {
+                score += 15;
+            } else if (desvio.compareTo(new BigDecimal("-5.0")) <= 0) {
+                score -= 15;
+            }
+
+            boolean ativoEsticado = false;
+            boolean ativoBarato = false;
+            if (ativoRadar != null) {
+                String rec = ativoRadar.recomendacaoCompra();
+                boolean pertoTopo = ativoRadar.variacao52SemPct() != null
+                        && ativoRadar.variacao52SemPct().compareTo(new BigDecimal("-2.5")) >= 0;
+                boolean muitoAcimaTeto = ativoRadar.margemBarsiPct() != null
+                        && ativoRadar.margemBarsiPct().compareTo(new BigDecimal("-25.0")) <= 0;
+
+                if ("AGUARDAR".equals(rec) || (pertoTopo && ativoRadar.margemBarsiPct() != null && ativoRadar.margemBarsiPct().compareTo(BigDecimal.ZERO) < 0)) {
+                    score += 25;
+                    ativoEsticado = true;
+                } else if ("COMPRA FORTE".equals(rec) || "BOM PARA COMPRAR".equals(rec)) {
+                    score -= 25;
+                    ativoBarato = true;
+                }
+                if (muitoAcimaTeto) {
+                    score += 10;
+                }
+            }
+
+            if (rendimento != null) {
+                if (rendimento.compareTo(BigDecimal.ZERO) > 0) {
+                    score += 15;
+                } else if (rendimento.compareTo(BigDecimal.ZERO) < 0) {
+                    score -= 20;
+                }
+            }
+
+            if (destino.atrativo() && desvio.compareTo(new BigDecimal("8.0")) >= 0) {
+                score += 10;
+            }
+
+            score = Math.max(0, Math.min(100, score));
+
+            boolean semPrejuizo = rendimento == null || rendimento.compareTo(BigDecimal.ZERO) >= 0;
+            boolean classeConcentrada = desvio.compareTo(new BigDecimal("5.0")) > 0;
+            boolean ehEtf = ticker != null && "ARCA • ETF Global".equals(MercadoDadosService.resolverSetorBarsi(ticker, "Ações / ETFs"));
+
+            String acao;
+            String nivel;
+            BigDecimal valorSugeridoTroca = null;
+            String destinoTexto = null;
+            StringBuilder exp = new StringBuilder();
+
+            if (score >= 70 && classeConcentrada && semPrejuizo) {
+                acao = "AVALIAR VENDA / TROCA";
+                nivel = "VENDA_SUGERIDA";
+                BigDecimal excedenteClasse = saldoTotalCarteira.multiply(desvio)
+                        .divide(CEM, 2, RoundingMode.HALF_UP)
+                        .max(BigDecimal.ZERO);
+                valorSugeridoTroca = excedenteClasse.compareTo(BigDecimal.ZERO) > 0
+                        ? saldo.min(excedenteClasse).min(LIMITE_ISENCAO_IR_ACOES)
+                        : saldo.multiply(new BigDecimal("0.30")).setScale(2, RoundingMode.HALF_UP);
+                destinoTexto = destino.rotulo();
+
+                exp.append(classeInfo.nome()).append(" está ").append(desvio).append(" p.p. acima do seu alvo");
+                if (ativoEsticado) {
+                    exp.append(" e ").append(ticker).append(" está esticado perto da máxima/acima do Teto Barsi");
+                }
+                if (rendimento != null && rendimento.compareTo(BigDecimal.ZERO) > 0) {
+                    exp.append(" (lucro acumulado R$ ").append(formatBr(rendimento)).append(")");
+                }
+                exp.append(". Vale avaliar realizar parte p/ aportar em ").append(destinoTexto).append(".");
+            } else if (score >= 45) {
+                acao = "MANTER (HOLD)";
+                nivel = "HOLD";
+                if (classeConcentrada) {
+                    destinoTexto = destino.rotulo();
+                    exp.append("Classe acima do alvo (+").append(desvio).append(" p.p.), mas sem motivo forte para vender agora. Pause novos aportes aqui e direcione dinheiro novo para ").append(destinoTexto).append(".");
+                } else {
+                    exp.append("Preço e peso em equilíbrio na carteira. Regra Buffett/Barsi: mantenha rendendo juros compostos sem girar à toa.");
+                }
+            } else {
+                acao = "NÃO VENDER • BARATO";
+                nivel = "OPORTUNIDADE";
+                if (ativoBarato) {
+                    exp.append(ticker != null ? ticker : inv.nome()).append(" está com desconto / abaixo do Preço Teto. Vender agora entregaria um bom pagador de renda barato.");
+                } else if (rendimento != null && rendimento.compareTo(BigDecimal.ZERO) < 0) {
+                    exp.append("Ativo com variação negativa temporária (R$ ").append(formatBr(rendimento)).append("). Sem perda de fundamento, não realize prejuízo na baixa — aproveite preços menores se estiver abaixo da meta.");
+                } else {
+                    exp.append("Classe ainda precisa crescer na sua estratégia (").append(classeInfo.pctAtual()).append("% atual vs ").append(classeInfo.pctAlvo()).append("% alvo).");
+                }
+            }
+
+            String alertaIr = resolverAlertaIr(chaveClasse, ehEtf);
+            String rotuloMetrica = "Calor de Venda " + score + "/100 • " + resolverDescricaoCalor(score);
+
+            analises.add(new SugestaoVendaTrocaDTO(
+                    inv.nome(),
+                    classeInfo.nome(),
+                    saldo.setScale(2, RoundingMode.HALF_UP),
+                    acao,
+                    nivel,
+                    score,
+                    rotuloMetrica,
+                    destinoTexto,
+                    valorSugeridoTroca,
+                    alertaIr,
+                    exp.toString()
+            ));
+        }
+
+        return analises.stream()
+                .sorted(Comparator.comparingInt(SugestaoVendaTrocaDTO::scoreVenda).reversed()
+                        .thenComparing(SugestaoVendaTrocaDTO::saldoAtual, Comparator.reverseOrder()))
+                .limit(6)
+                .toList();
+    }
+
+    private DestinoTroca resolverMelhorDestinoTroca(
+            List<ClasseAlocacaoDTO> classes,
+            List<AtivoMercadoDTO> radarMercado,
+            BigDecimal faltaReservaCdb
+    ) {
+        if (faltaReservaCdb.compareTo(new BigDecimal("100.00")) >= 0) {
+            return new DestinoTroca("CDB Liquidez Diária (completar Reserva)", true);
+        }
+        ClasseAlocacaoDTO maisAtrasada = classes.stream()
+                .filter(c -> c.desvioPct().compareTo(new BigDecimal("-3.0")) <= 0 && c.pctAlvo() > 0)
+                .min(Comparator.comparing(ClasseAlocacaoDTO::desvioPct))
+                .orElse(null);
+
+        if (maisAtrasada == null) {
+            AtivoMercadoDTO destaqueRadar = radarMercado.stream()
+                    .max(Comparator.comparingInt(InvestimentosService::pontuarAtratividadeCompra))
+                    .orElse(null);
+            return destaqueRadar != null
+                    ? new DestinoTroca(destaqueRadar.ticker() + " (" + destaqueRadar.classe() + ")", "COMPRA FORTE".equals(destaqueRadar.recomendacaoCompra()))
+                    : new DestinoTroca("Classe mais atrasada da carteira", false);
+        }
+
+        if ("TESOURO".equals(maisAtrasada.chave())) {
+            AtivoMercadoDTO tesouro = radarMercado.stream()
+                    .filter(a -> "Tesouro Direto".equals(a.classe()))
+                    .max(Comparator.comparing(a -> a.dividendYield12m() != null ? a.dividendYield12m() : BigDecimal.ZERO))
+                    .orElse(null);
+            return new DestinoTroca(tesouro != null ? tesouro.ticker() : "Tesouro IPCA+ / Selic", true);
+        }
+        if ("LIQUIDEZ".equals(maisAtrasada.chave())) {
+            return new DestinoTroca("CDB 100%+ CDI", true);
+        }
+
+        String classeAlvo = "FIIS".equals(maisAtrasada.chave()) ? "FIIs" : "Ações / ETFs";
+        AtivoMercadoDTO melhorAtivo = radarMercado.stream()
+                .filter(a -> classeAlvo.equals(a.classe()))
+                .max(Comparator.comparingInt(InvestimentosService::pontuarAtratividadeCompra))
+                .orElse(null);
+        if (melhorAtivo != null) {
+            boolean bom = "COMPRA FORTE".equals(melhorAtivo.recomendacaoCompra()) || "BOM PARA COMPRAR".equals(melhorAtivo.recomendacaoCompra());
+            return new DestinoTroca(melhorAtivo.ticker() + " (" + classeAlvo + ")", bom);
+        }
+        return new DestinoTroca(maisAtrasada.nome(), true);
+    }
+
+    private String resolverAlertaIr(String chaveClasse, boolean ehEtf) {
+        if ("FIIS".equals(chaveClasse)) {
+            return "IR FIIs: não há isenção de R$ 20 mil; qualquer lucro na venda paga 20% de DARF. Evite vender — reequilibre com novos aportes.";
+        }
+        if ("ACOES".equals(chaveClasse)) {
+            if (ehEtf) {
+                return "IR ETFs: não há isenção de R$ 20 mil; lucro na venda paga 15% de IR. Prefira balancear comprando outras classes.";
+            }
+            return "IR Ações BR: vendas até R$ 20.000/mês no total de ações têm isenção de IR sobre o lucro.";
+        }
+        return "Renda Fixa: resgate sofre IR regressivo sobre o rendimento (22,5% a 15% conforme prazo).";
+    }
+
+    private String resolverDescricaoCalor(int score) {
+        if (score >= 70) return "Esticado e concentrado";
+        if (score >= 45) return "Zona neutra (manter)";
+        return "Barato / abaixo do alvo";
+    }
+
+    private String extrairTickerB3(String nome) {
+        if (nome == null || nome.isBlank()) return null;
+        String upper = nome.toUpperCase(Locale.ROOT);
+        Matcher m = TICKER_ACAO_PATTERN.matcher(upper);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private record DestinoTroca(String rotulo, boolean atrativo) {}
 
     public static int pontuarAtratividadeCompra(AtivoMercadoDTO a) {
         if (a == null) return 0;

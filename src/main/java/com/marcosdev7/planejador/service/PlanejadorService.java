@@ -9,6 +9,7 @@ import com.marcosdev7.financas.repository.DespesaRepository;
 import com.marcosdev7.financas.repository.SaldoRepository;
 import com.marcosdev7.financas.service.DespesaService;
 import com.marcosdev7.financas.service.SaldoService;
+import com.marcosdev7.investimentos.service.InvestimentosService;
 import com.marcosdev7.investimentos.service.MercadoDadosService;
 import com.marcosdev7.openfinance.dto.InvestimentoPluggyDTO;
 import com.marcosdev7.openfinance.dto.OpenFinanceVisaoDTO;
@@ -421,12 +422,7 @@ public class PlanejadorService {
     }
 
     private boolean isLiquidezCdb(InvestimentoPluggyDTO inv) {
-        String tipo = (inv.tipo() != null ? inv.tipo() : "").toUpperCase(Locale.ROOT);
-        String subtipo = (inv.subtipo() != null ? inv.subtipo() : "").toUpperCase(Locale.ROOT);
-        String nome = (inv.nome() != null ? inv.nome() : "").toUpperCase(Locale.ROOT);
-        if ("TREASURY".equals(tipo) || nome.contains("TESOURO")) return false;
-        if ("REAL_ESTATE_FUND".equals(tipo) || subtipo.contains("FII")) return false;
-        return !"STOCK".equals(tipo) && !"EQUITY".equals(tipo) && !"ETF".equals(tipo) && !"BDR".equals(tipo);
+        return "LIQUIDEZ".equals(InvestimentosService.classificarInvestimentoPluggy(inv));
     }
 
     private Usuario exigirUsuarioAutenticado() {

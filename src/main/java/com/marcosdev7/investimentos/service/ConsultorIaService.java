@@ -185,6 +185,13 @@ public class ConsultorIaService {
         String macroTxt = String.format("Selic=%s%%, CDI=%s%%, IPCA_mes=%s%%",
                 r.indicadores().selicMetaAnual(), r.indicadores().cdiAnual(), r.indicadores().ipcaMensal());
 
+        String vendaTrocaTxt = r.sugestoesVendaTroca() == null ? "" : r.sugestoesVendaTroca().stream()
+                .limit(5)
+                .map(v -> String.format("%s [%s | Calor=%d/100 | %s -> destino=%s]",
+                        v.ativoOrigem(), v.classeOrigem(), v.scoreVenda(), v.acao(),
+                        v.ativoDestinoSugerido() != null ? v.ativoDestinoSugerido() : "Manter"))
+                .collect(Collectors.joining("; "));
+
         String descricaoLente = switch (lente) {
             case "BARSI" -> "Foco prioritário no Método Luiz Barsi (Preço Teto DY >= 6%, setores BESST e bola de neve de dividendos).";
             case "BUFFETT" -> "Foco prioritário em Warren Buffett (Value Investing, margem de segurança vs máx. 52s, qualidade e Buy & Hold).";
@@ -212,12 +219,15 @@ public class ConsultorIaService {
         sb.append("- Alocação por classe: ").append(classesTxt).append("\n");
         sb.append("- Cenário Macro (BCB): ").append(macroTxt).append("\n");
         sb.append("- Radar de Mercado (B3, Preço Teto Barsi & Tesouro): ").append(radarTxt.isBlank() ? "Indisponível" : radarTxt).append("\n");
+        if (!vendaTrocaTxt.isBlank()) {
+            sb.append("- Índice de Calor / Troca dos ativos atuais: ").append(vendaTrocaTxt).append("\n");
+        }
         if (!pergunta.isBlank()) {
             sb.append("\n<PERGUNTA_USUARIO>\n").append(pergunta).append("\n</PERGUNTA_USUARIO>\n");
         } else {
             sb.append("\nTAREFA: Indique exatamente (1) quanto priorizar para Reserva CDB vs classes atrasadas, ");
             sb.append("(2) quais ativos do radar estão bons para comprar agora pelo Preço Teto Barsi e Margem de Segurança Buffett, ");
-            sb.append("e (3) como esse aporte acelera a Liberdade Financeira sem precisar vender ativos.\n");
+            sb.append("e (3) se algum ativo atual está caro/concentrado a ponto de valer troca inteligente (respeitando IR) ou se o ideal é só manter.\n");
         }
         return sb.toString();
     }

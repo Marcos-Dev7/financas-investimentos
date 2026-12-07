@@ -125,7 +125,7 @@ class PluggyOpenFinanceServiceTest {
                         return mapper.readTree("{\"results\":[{\"id\":\"" + accBanco + "\",\"name\":\"NuConta\",\"type\":\"BANK\",\"subtype\":\"CHECKING_ACCOUNT\",\"balance\":1500.50},{\"id\":\"" + accCartao + "\",\"marketingName\":\"Roxinho\",\"type\":\"CREDIT\",\"subtype\":\"CREDIT_CARD\",\"balance\":-420.00,\"creditData\":{\"creditLimit\":5000.00,\"availableCreditLimit\":4580.00}}]}");
                     }
                     if (pathRelativo.equals("/investments?itemId=" + itemOk)) {
-                        return mapper.readTree("{\"results\":[{\"id\":\"inv-1\",\"name\":\"Caixinha RDB\",\"type\":\"FIXED_INCOME\",\"subtype\":\"CDB\",\"balance\":3000.00,\"amountProfit\":120.40,\"annualRate\":10.65}]}");
+                        return mapper.readTree("{\"results\":[{\"id\":\"inv-1\",\"name\":\"Caixinha RDB\",\"type\":\"FIXED_INCOME\",\"subtype\":\"CDB\",\"balance\":3000.00,\"amountProfit\":120.40,\"annualRate\":10.65},{\"id\":\"inv-2\",\"code\":\"MXRF11\",\"name\":\"Maxi Renda\",\"type\":\"EQUITY\",\"subtype\":\"REAL_ESTATE_FUND\",\"balance\":962.50}]}");
                     }
                     if (pathRelativo.equals("/items/" + itemErro)) {
                         return mapper.readTree("{\"status\":\"LOGIN_ERROR\",\"connector\":{\"name\":\"Banco Inter\"}}");
@@ -160,11 +160,12 @@ class PluggyOpenFinanceServiceTest {
         assertThat(visao.conexoes().get(1).instituicao()).isEqualTo("Banco Inter");
         assertThat(visao.conexoes().get(1).status()).isEqualTo("ERRO");
         assertThat(visao.contas()).hasSize(2);
-        assertThat(visao.investimentos()).hasSize(1);
+        assertThat(visao.investimentos()).hasSize(2);
+        assertThat(visao.investimentos().get(1).nome()).isEqualTo("MXRF11 · Maxi Renda");
         assertThat(visao.totalSaldoContas()).isEqualByComparingTo("1500.50");
         assertThat(visao.totalFaturaCartoes()).isEqualByComparingTo("420.00");
         assertThat(visao.totalLimiteDisponivel()).isEqualByComparingTo("4580.00");
-        assertThat(visao.totalInvestido()).isEqualByComparingTo("3000.00");
+        assertThat(visao.totalInvestido()).isEqualByComparingTo("3962.50");
     }
 
     @Test

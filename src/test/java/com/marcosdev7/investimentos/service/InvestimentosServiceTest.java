@@ -179,4 +179,92 @@ class InvestimentosServiceTest {
         assertThat(arca.pctAcoes()).isEqualTo(25);
         assertThat(arca.patrimonioLiberdadeFinanceira()).isNotNull();
     }
+
+    @Test
+    @DisplayName("Deve classificar FIIs da Pluggy mesmo quando vierem como EQUITY/REAL_ESTATE_FUND ou por ticker B3 terminado em 11")
+    void deveClassificarFiisEAcoesPluggyCorretamente() {
+        InvestimentoPluggyDTO fiiSubtypeRealEstate = new InvestimentoPluggyDTO(
+                "f1", "Maxi Renda", "EQUITY", "REAL_ESTATE_FUND", "Nubank", new BigDecimal("962.50"), null, null, null);
+        InvestimentoPluggyDTO fiiPorTicker = new InvestimentoPluggyDTO(
+                "f2", "CPTS11 · Capitania Securities II", "EQUITY", "STOCK", "Nubank", new BigDecimal("689.00"), null, null, null);
+        InvestimentoPluggyDTO fiiPorDescricao = new InvestimentoPluggyDTO(
+                "f3", "Fundo Imobiliário XP Malls", "MUTUAL_FUND", "", "XP", new BigDecimal("500.00"), null, null, null);
+        InvestimentoPluggyDTO acao = new InvestimentoPluggyDTO(
+                "a1", "ITUB4 · Itaú Unibanco", "EQUITY", "STOCK", "Nubank", new BigDecimal("460.56"), null, null, null);
+        InvestimentoPluggyDTO unit = new InvestimentoPluggyDTO(
+                "a2", "TAEE11 · Taesa Unit", "EQUITY", "STOCK", "Nubank", new BigDecimal("300.00"), null, null, null);
+        InvestimentoPluggyDTO etf = new InvestimentoPluggyDTO(
+                "a3", "IVVB11", "EQUITY", "ETF", "Nubank", new BigDecimal("400.00"), null, null, null);
+        InvestimentoPluggyDTO tesouro = new InvestimentoPluggyDTO(
+                "t1", "Tesouro IPCA+ 2035", "FIXED_INCOME", "", "Nubank", new BigDecimal("180.54"), null, null, null);
+        InvestimentoPluggyDTO cdb = new InvestimentoPluggyDTO(
+                "c1", "Caixinha RDB", "FIXED_INCOME", "CDB", "Nubank", new BigDecimal("688.84"), null, null, null);
+
+        assertThat(InvestimentosService.classificarInvestimentoPluggy(fiiSubtypeRealEstate)).isEqualTo("FIIS");
+        assertThat(InvestimentosService.classificarInvestimentoPluggy(fiiPorTicker)).isEqualTo("FIIS");
+        assertThat(InvestimentosService.classificarInvestimentoPluggy(fiiPorDescricao)).isEqualTo("FIIS");
+        assertThat(InvestimentosService.classificarInvestimentoPluggy(acao)).isEqualTo("ACOES");
+        assertThat(InvestimentosService.classificarInvestimentoPluggy(unit)).isEqualTo("ACOES");
+        assertThat(InvestimentosService.classificarInvestimentoPluggy(etf)).isEqualTo("ACOES");
+        assertThat(InvestimentosService.classificarInvestimentoPluggy(tesouro)).isEqualTo("TESOURO");
+        assertThat(InvestimentosService.classificarInvestimentoPluggy(cdb)).isEqualTo("LIQUIDEZ");
+    }
+
+    @Test
+    @DisplayName("Deve sugerir troca inteligente quando ação estiver esticada/concentrada/no lucro e proteger ativo barato contra venda")
+    void deveGerarSinaisInteligentesDeVendaOuManter() {
+        Usuario pro = new Usuario(1L, "Marcos", "pro@email.com", "hash");
+        pro.alterarPlano("PRO");
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(pro, null, pro.getAuthorities())
+        );
+
+        InvestimentosService serviceFixo = new InvestimentosService(
+                estrategiaRepository, despesaRepository, calculoService, pluggyOpenFinanceService, mercadoDadosService
+        ) {
+            @Override
+            protected YearMonth obterMesAnoAtual() {
+                return YearMonth.of(2026, 12);
+            }
+        };
+
+        when(estrategiaRepository.findByUsuarioId(1L)).thenReturn(Optional.of(new EstrategiaCarteira(1L)));
+        when(despesaRepository.findByMesAndAnoAndUsuarioId(Mes.DEZEMBRO, 2026, 1L)).thenReturn(List.of());
+        when(pluggyOpenFinanceService.obterVisaoCompleta()).thenReturn(new OpenFinanceVisaoDTO(
+                List.of(),
+                List.of(),
+                List.of(
+                        new InvestimentoPluggyDTO("1", "CDB Nu", "FIXED_INCOME", "CDB", "Nubank", new BigDecimal("4000.00"), new BigDecimal("100.00"), null, null),
+                        new InvestimentoPluggyDTO("1b", "Tesouro Selic", "TREASURY", "", "Nubank", new BigDecimal("2500.00"), new BigDecimal("120.00"), null, null),
+                        new InvestimentoPluggyDTO("2", "ITUB4 · Itaú", "EQUITY", "STOCK", "Nubank", new BigDecimal("6500.00"), new BigDecimal("450.00"), null, null),
+                        new InvestimentoPluggyDTO("3", "MXRF11 · Maxi Renda", "EQUITY", "REAL_ESTATE_FUND", "Nubank", new BigDecimal("500.00"), new BigDecimal("-40.00"), null, null)
+                ),
+                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("13500.00")
+        ));
+        when(mercadoDadosService.obterIndicadoresBcb()).thenReturn(
+                new IndicadoresMercadoDTO(new BigDecimal("14.25"), new BigDecimal("14.15"), new BigDecimal("0.40"), "07/12 19:00")
+        );
+        when(mercadoDadosService.obterRadarMercado(anyList())).thenReturn(List.of(
+                new AtivoMercadoDTO("ITUB4", "Ações / ETFs", new BigDecimal("40.00"), new BigDecimal("-0.5"), new BigDecimal("4.20"),
+                        new BigDecimal("28.00"), new BigDecimal("-42.9"), "BESST • Bancos", "AGUARDAR", "Perto da máxima 52s", ""),
+                new AtivoMercadoDTO("MXRF11", "FIIs", new BigDecimal("8.75"), new BigDecimal("-15.0"), new BigDecimal("11.50"),
+                        new BigDecimal("10.50"), new BigDecimal("16.7"), "Real Estate • FII", "COMPRA FORTE", "Abaixo do Teto + Desconto", "")
+        ));
+
+        CarteiraInvestimentosResponseDTO resp = serviceFixo.obterResumoCarteira(new BigDecimal("800.00"));
+        assertThat(resp.sugestoesVendaTroca()).hasSize(2);
+
+        SugestaoVendaTrocaDTO sinalItub4 = resp.sugestoesVendaTroca().get(0);
+        assertThat(sinalItub4.ativoOrigem()).contains("ITUB4");
+        assertThat(sinalItub4.acao()).isEqualTo("AVALIAR VENDA / TROCA");
+        assertThat(sinalItub4.scoreVenda()).isGreaterThanOrEqualTo(70);
+        assertThat(sinalItub4.valorSugeridoTroca()).isPositive();
+        assertThat(sinalItub4.ativoDestinoSugerido()).contains("MXRF11");
+
+        SugestaoVendaTrocaDTO sinalMxrf11 = resp.sugestoesVendaTroca().get(1);
+        assertThat(sinalMxrf11.ativoOrigem()).contains("MXRF11");
+        assertThat(sinalMxrf11.acao()).contains("NÃO VENDER");
+        assertThat(sinalMxrf11.scoreVenda()).isLessThan(45);
+        assertThat(sinalMxrf11.valorSugeridoTroca()).isNull();
+    }
 }

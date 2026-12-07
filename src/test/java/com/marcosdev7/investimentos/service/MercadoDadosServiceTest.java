@@ -55,5 +55,9 @@ class MercadoDadosServiceTest {
         assertThat(bbas3.precoTetoBarsi()).isEqualByComparingTo("35.00");
         assertThat(bbas3.margemBarsiPct()).isPositive();
         assertThat(bbas3.recomendacaoCompra()).isEqualTo("COMPRA FORTE");
+
+        assertThat(MercadoDadosService.classificarTickerB3("CPTS11")).isEqualTo("FIIs");
+        assertThat(MercadoDadosService.classificarTickerB3("TAEE11")).isEqualTo("Ações / ETFs");
+        assertThat(MercadoDadosService.classificarTickerB3("IVVB11")).isEqualTo("Ações / ETFs");
     }
 }
